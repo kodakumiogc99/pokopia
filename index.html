@@ -15,6 +15,8 @@
 <script src="./data.js"></script>
 <script src="./engine.js"></script>
 <script src="./shim.js"></script>
+<script src="./house-data.js"></script>
+<script src="./house.js"></script>
 <style>
   :root{ --bg:#0f1420; --panel:#18202f; --line:#2a3650; --fg:#e6ecf5; --muted:#8aa0c0; --accent:#4ea3ff; }
   *{ box-sizing:border-box; }
@@ -87,7 +89,20 @@
   .big{ font-size:13px; line-height:1.6; } .analysisbox{ background:#0d1a14; border:1px solid #244; border-radius:8px; padding:8px; font-size:13px; white-space:pre-wrap; }
   .colgrid{ padding:12px; display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:start; }
   .wrap>*,.colgrid>*,.exp2>*{ min-width:0; }
+  /* houses */
+  .hgrid{ padding:12px; display:grid; grid-template-columns:340px minmax(0,1fr); gap:12px; align-items:start; } .hgrid>*{ min-width:0; }
+  .pick{ max-height:230px; overflow:auto; border:1px solid var(--line); border-radius:8px; padding:6px; margin-top:6px; }
+  .seg{ display:flex; gap:6px; margin-bottom:10px; } .seg .lbtn{ flex:1; text-align:center; }
+  .hs{ background:#0d1422; border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
+  .hs .who{ display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:8px; margin:10px 0; }
+  .hs .who>div{ background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px; font-size:12px; line-height:1.6; }
+  .it{ display:flex; gap:9px; align-items:flex-start; padding:8px 0; border-top:1px solid var(--line); font-size:13px; }
+  .it .no{ flex:none; width:24px; height:24px; border-radius:6px; background:var(--accent); color:#06101f; font-weight:700; display:flex; align-items:center; justify-content:center; }
+  .it .x{ flex:none; margin-left:auto; } .hbody{ display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px; align-items:start; }
+  .plan{ display:grid; grid-template-columns:repeat(10,24px); gap:1px; } .plan div{ height:24px; background:#1b2538; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; color:#06101f; }
+  .plan .w{ background:#5b6b86; } .plan .door{ background:#e8a84a; } .plan .f{ background:var(--accent); }
   @media (max-width:900px){
+    .hgrid{ grid-template-columns:minmax(0,1fr); padding:8px; } .hbody{ grid-template-columns:minmax(0,1fr); }
     .top{ padding:8px 12px; gap:8px; } .top h1{ font-size:16px; } .top .tag{ display:none; }
     .tabs{ margin-left:0; width:100%; gap:4px; } .tab{ flex:1; padding:8px 2px; text-align:center; font-size:12px; white-space:nowrap; border-radius:8px; border-bottom:1px solid var(--line); }
     .wrap,.colgrid,.exp2{ grid-template-columns:minmax(0,1fr); } .wrap,.colgrid{ padding:8px; }
@@ -684,6 +699,111 @@ function Collection(){
   </div>;
 }
 
+/* ---------- 🏠 室友配對 ---------- */
+const HS=window.HouseSolver;
+const ENV_ZH={Bright:'明亮',Dark:'黑暗',Warm:'溫暖',Cool:'涼爽',Humid:'潮濕',Dry:'乾燥'};
+const ENV_HOW={Bright:'放燈具（檯燈、壁燈、聚光燈）',Dark:'移除所有光源，並蓋滿屋頂',Warm:'放營火或蠟燭，並蓋屋頂（電燈只給光、不給熱）',
+  Cool:'移開火源，放冰方塊',Humid:'靠近水，或放灑水器／噴水池／水盆',Dry:'遠離水與灑水器（推測，攻略沒寫）'};
+const KIND_ZH={r:'放鬆',d:'裝飾',t:'玩具','':'其他'};
+function useStored(key,init){ const [v,setV]=useState(()=>{ try{ const x=JSON.parse(localStorage.getItem(key)); return x==null?init:x; }catch(e){ return init; } });
+  return [v,x=>{ setV(x); try{ localStorage.setItem(key,JSON.stringify(x)); }catch(e){} }]; }
+
+function MonPicker({sel,onToggle,max,ph}){ const [q,setQ]=useState(''); const [env,setEnv]=useState('');
+  const k=q.trim().toLowerCase();
+  const hit=HS.mons.filter(m=>m.fav.length&&(!env||m.env===env)&&(!k||m.n.includes(k)||m.id.includes(k)||m.sp.some(s=>(HS.specs[s]||s).includes(k))));
+  return <div>
+    <input type="text" placeholder={ph} value={q} onChange={e=>setQ(e.target.value)}/>
+    <div className="pills">{Object.keys(ENV_ZH).map(e=><span key={e} className={'pill '+(env===e?'on':'')} onClick={()=>setEnv(env===e?'':e)}>{ENV_ZH[e]}</span>)}</div>
+    <div className="pick"><div className="pills" style={{marginTop:0}}>{hit.map(m=>{ const on=sel.includes(m.id);
+      return <span key={m.id} className={'pill '+(on?'on':'')} style={!on&&max&&sel.length>=max?{opacity:.4}:null}
+        onClick={()=>{ if(on||!max||sel.length<max) onToggle(m.id); }}>{m.n}</span>; })}
+      {!hit.length&&<span className="muted">找不到</span>}</div></div>
+    {!max&&<div className="ctrlrow"><button className="ghost" onClick={()=>onToggle(hit.map(m=>m.id),true)}>加入這 {hit.length} 隻</button>
+      <button className="ghost" onClick={()=>onToggle(hit.map(m=>m.id),false)}>移除這 {hit.length} 隻</button></div>}
+  </div>;
+}
+
+/* 10×10 including walls; each piece gets a 2×2 slot because real furniture sizes are not recorded. */
+function HousePlan({n}){ const c=Array.from({length:10},(_,y)=>Array.from({length:10},(_,x)=>(x===0||y===0||x===9||y===9)?['w','']:['','']));
+  for(let i=0;i<Math.min(n,9);i++){ const x=1+(i%3)*3,y=1+Math.floor(i/3)*3; for(let a=0;a<2;a++) for(let b=0;b<2;b++) c[y+a][x+b]=['f',a+b===0?i+1:'']; }
+  c[9][3]=['door','門'];
+  return <div><div className="plan">{c.flat().map((t,i)=><div key={i} className={t[0]}>{t[1]}</div>)}</div>
+    <div className="hint" style={{maxWidth:250}}>含牆 10×10。每件先預留 2×2，<b>實際佔格未確認</b>；放不下就縮走道。</div></div>;
+}
+
+function HouseCard({h,title,opt,ban,setBan}){ const {g,f}=h; const M=HS.mons; const envs=[...new Set(g.map(m=>M[m].env))];
+  const of=f.per.reduce((a,p)=>a+p.of,0); const few=useMemo(()=>HS.fewest(g,opt),[h]);
+  return <div className="hs">
+    <div className="ctrlrow" style={{marginTop:0}}><b style={{fontSize:15}}>{title}</b>
+      <span className="chip">{envs.map(e=>ENV_ZH[e]).join('＋')}</span>
+      <span className={'chip '+(f.covered===of?'done':'')}>喜好滿足 {f.covered}/{of}</span>
+      <span className="chip">共用 {f.likes}/{f.items.length*g.length}</span>
+      <span className="chip">最少 {few.k} 件可滿足 {few.covered}/{of}</span></div>
+    <div className="who">{f.per.map(p=><div key={p.m}><b style={{fontSize:14}}>{M[p.m].n}</b>　<span className="muted">{M[p.m].sp.map(s=>HS.specs[s]||s).join('、')}</span><br/>
+      喜好 {p.cov}/{p.of}，喜歡其中 {p.likes} 件{p.miss.length>0&&<span style={{color:'#ffb454'}}><br/>缺：{p.miss.map(c=>HS.cats[c]).join('、')}</span>}
+      {M[p.m].fl&&<span className="muted"><br/>口味：{HS.cats[M[p.m].fl]}</span>}</div>)}</div>
+    <div className="muted">環境：{envs.map(e=>ENV_ZH[e]+'＝'+ENV_HOW[e]).join('；')}</div>
+    <div className="hbody" style={{marginTop:8}}><div>{f.items.map((i,x)=>{ const it=HS.items[i]; const alt=HS.swaps(g,i,f.items,opt);
+      const likers=g.filter(m=>HS.HIT[m][i]); const tags=it.f.filter(c=>g.some(m=>M[m].fav.includes(c)));
+      return <div className="it" key={it.id}><span className="no">{x+1}</span><div style={{minWidth:0}}><b>{it.n}</b> <span className="muted">{KIND_ZH[it.k]}{it.rare?'・遺失物':''}</span>
+        <div className="muted">{likers.length===g.length&&g.length>1?'全員都愛':likers.map(m=>M[m].n).join('、')}：{tags.map(c=>HS.cats[c]+(it.u.includes(c)?'※':'')).join('、')}</div>
+        {alt.length>0&&<div className="muted">可換：{alt.slice(0,4).map(j=>HS.items[j].n).join('、')}</div>}
+        {it.get[0]&&<div className="muted">取得：{it.get[0]}</div>}</div>
+        <button className="ghost small x" onClick={()=>setBan([...ban,it.id])}>我沒有</button></div>; })}</div>
+      <HousePlan n={f.items.length}/></div>
+  </div>;
+}
+
+function Houses(){
+  const [mode,setMode]=useStored('hs.mode','room'); const [own,setOwn]=useStored('hs.own',[]); const [must,setMust]=useStored('hs.must',['bulbasaur']);
+  const [ban,setBan]=useStored('hs.ban',[]); const [o,setO]=useStored('hs.opt',{k:4,cap:4,env:'same',guard:true,noRare:true,useOwn:false}); const [need,setNeed]=useStored('hs.need',[]);
+  const [res,setRes]=useState(null); const [busy,setBusy]=useState(false); const out=useRef(null);
+  const ix=a=>a.map(id=>HS.byId[id]).filter(i=>i!=null&&HS.mons[i].fav.length);
+  const toggle=(id,add)=>{ if(Array.isArray(id)) setOwn(add?[...new Set([...own,...id])]:own.filter(x=>!id.includes(x))); else setOwn(own.includes(id)?own.filter(x=>x!==id):[...own,id]); };
+  const mkopt=b=>({k:o.k,cap:o.cap,env:o.env,guard:o.guard,noRare:o.noRare,need,ban:Object.fromEntries(b.map(x=>[x,1]))});
+  function run(b=ban,scroll=true){ setBusy(true); setTimeout(()=>{ const opt=mkopt(b); let r;
+      if(mode==='room') r=HS.roommates(ix(must),o.useOwn?ix(own):HS.mons.map((_,i)=>i),opt); else r=HS.partition(ix(own),opt);
+      setRes({...r,mode,opt}); setBusy(false); if(scroll&&innerWidth<=900) setTimeout(()=>out.current&&out.current.scrollIntoView({behavior:'smooth'}),60); },40); }
+  const ban2=b=>{ setBan(b); run(b,false); };
+  const sum=res&&res.houses?res.houses.reduce((a,h)=>{ h.f.per.forEach(p=>{ a.c+=p.cov; a.o+=p.of; }); a.n+=h.g.length; return a; },{c:0,o:0,n:0}):null;
+  return <div className="hgrid">
+    <div className="card">
+      <div className="seg"><span className={'lbtn '+(mode==='room'?'on':'')} onClick={()=>{setMode('room');setRes(null);}}>幫牠找室友</span>
+        <span className={'lbtn '+(mode==='all'?'on':'')} onClick={()=>{setMode('all');setRes(null);}}>全部分房</span></div>
+      {mode==='room'? <div><h2>一定要住的（0–{o.cap} 隻）</h2>
+        <div className="pills" style={{margin:'0 0 8px'}}>{must.map(id=><span key={id} className="pill on" onClick={()=>setMust(must.filter(x=>x!==id))}>{(HS.mons[HS.byId[id]]||{}).n} ✕</span>)}{!must.length&&<span className="muted">沒選＝找全遊戲最合的組合</span>}</div>
+        <MonPicker sel={must} max={o.cap} ph="搜尋名字或專長" onToggle={id=>setMust(must.includes(id)?must.filter(x=>x!==id):[...must,id])}/>
+        <label className="row"><span>這間一定要有的專長</span></label>
+        <select value="" onChange={e=>{ if(e.target.value) setNeed([...new Set([...need,e.target.value])].slice(0,o.cap)); }}><option value="">＋ 加專長…</option>{Object.entries(HS.specs).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
+        <div className="pills">{need.map(k=><span key={k} className="pill on" onClick={()=>setNeed(need.filter(x=>x!==k))}>{HS.specs[k]} ✕</span>)}</div>
+        <label className="row"><span>室友只從我擁有的挑（{own.length} 隻）</span><input type="checkbox" checked={o.useOwn} onChange={e=>setO({...o,useOwn:e.target.checked})}/></label>
+      </div>:null}
+      {(mode==='all'||o.useOwn)&&<div><h2 style={{marginTop:10}}>我擁有的（{own.length} 隻，存在這台裝置）</h2><MonPicker sel={own} ph="搜尋名字或專長" onToggle={toggle}/></div>}
+      <h2 style={{marginTop:14}}>房屋條件</h2>
+      <label className="row"><span>每間住幾隻</span><select style={{width:88}} value={o.cap} onChange={e=>{ const c=+e.target.value; setO({...o,cap:c}); setMust(must.slice(0,c)); setNeed(need.slice(0,c)); }}>{[1,2,3,4].map(n=><option key={n}>{n}</option>)}</select></label>
+      <label className="row"><span>每間放幾件不同家具</span><select style={{width:88}} value={o.k} onChange={e=>setO({...o,k:+e.target.value})}>{[3,4,5,6,7,8,9].map(n=><option key={n}>{n}</option>)}</select></label>
+      <label className="row"><span>理想環境</span><select style={{width:150}} value={o.env} onChange={e=>setO({...o,env:e.target.value})}><option value="same">必須相同（穩）</option><option value="compat">不相反就好（待測）</option></select></label>
+      <label className="row"><span>避開可能破壞環境的家具</span><input type="checkbox" checked={o.guard} onChange={e=>setO({...o,guard:e.target.checked})}/></label>
+      <label className="row"><span>不用遺失物／化石</span><input type="checkbox" checked={o.noRare} onChange={e=>setO({...o,noRare:e.target.checked})}/></label>
+      {ban.length>0&&<div><div className="muted">我沒有的家具（點一下加回來）</div><div className="pills">{ban.map(id=><span key={id} className="pill" onClick={()=>setBan(ban.filter(x=>x!==id))}>{(HS.items.find(i=>i.id===id)||{}).n} ✕</span>)}</div></div>}
+      <button disabled={busy||(mode==='all'&&!own.length)} onClick={()=>run()}>{busy?'計算中…':mode==='all'?(own.length?`▶ 幫 ${own.length} 隻分房`:'先選你擁有的寶可夢'):'▶ 找最佳室友'}</button>
+    </div>
+    <div ref={out} className="card">
+      {!res&&<div className="big"><b>怎麼看結果</b>
+        <div className="muted" style={{fontSize:13}}>每隻寶可夢有 5 種喜好和 1 種理想環境。這裡找出環境相同、喜好重疊最多的室友，再挑出最少件數就能滿足最多喜好的家具。<br/>
+          <b>喜好滿足</b>：全員的喜好有幾項至少被一件家具照顧到。<br/><b>共用</b>：「某隻喜歡某件」的總數，越高代表越多人吃到同一件家具。<br/><b>最少幾件</b>：室友挑得好，3 件左右就夠 4 隻用；隨便湊通常要 5 件。<br/>
+          遊戲沒公布舒適度公式，所以這是「喜好對上幾項」的分數，不是產量預測。「一件家具同時算給好幾隻」也還沒人實測，要先驗證。</div></div>}
+      {res&&res.error&&<div className="err">你指定的寶可夢理想環境不同，不能放同一間。換人，或把「理想環境」改成「不相反就好」。</div>}
+      {res&&res.houses&&!res.houses.length&&<div className="err">沒有符合條件的組合。減少指定專長，或放寬室友範圍。</div>}
+      {sum&&res.houses.length>0&&res.mode==='all'&&<div className="metrics" style={{gridTemplateColumns:'repeat(3,1fr)',marginBottom:12}}><MetricCard label="房屋數" val={res.houses.length}/><MetricCard label="入住" val={sum.n+' 隻'}/><MetricCard label="喜好滿足" val={Math.round(100*sum.c/sum.o)+'%'} tone="ok"/></div>}
+      {res&&res.houses&&res.houses.map((h,i)=><HouseCard key={h.g.join()} h={h} opt={res.opt} ban={ban} setBan={ban2} title={res.mode==='all'?`第 ${i+1} 間`:`方案 ${i+1}`}/>)}
+      <div className="muted" style={{marginTop:8}}>※＝只有 Serebii 列出這個喜好標籤，gamertw 沒有；放下去沒反應就按「我沒有」換掉。<br/>
+        成屋條件：牆圍起來＋門＋至少 3 件不同家具，自己蓋的最多住 4 隻。大小上限各攻略寫法不同（室內 10×9，或外圍 11×12），含牆 10×10 兩種都符合。<br/>
+        資料：<a href="https://pokopia.gamertw.com/zh-TW/favorite" style={{color:'var(--accent)'}}>gamertw</a>、<a href="https://www.serebii.net/pokemonpokopia/favorites.shtml" style={{color:'var(--accent)'}}>Serebii</a>，玩家整理，非官方。</div>
+    </div>
+  </div>;
+}
+
 function App(){ const [tab,setTab]=useState('sim');
   return <div>
     <div className="top"><h1>🌱 Pokopia 自動化模擬器</h1>
@@ -692,8 +812,9 @@ function App(){ const [tab,setTab]=useState('sim');
         <div className={'tab '+(tab==='sim'?'on':'')} onClick={()=>setTab('sim')}>🧪 模擬器</div>
         <div className={'tab '+(tab==='exp'?'on':'')} onClick={()=>setTab('exp')}>🔬 參數實驗</div>
         <div className={'tab '+(tab==='col'?'on':'')} onClick={()=>setTab('col')}>🐾 寶可夢收集</div>
+        <div className={'tab '+(tab==='hou'?'on':'')} onClick={()=>setTab('hou')}>🏠 室友</div>
         <div className={'tab '+(tab==='blk'?'on':'')} onClick={()=>setTab('blk')}>📖 方塊對照</div></div></div>
-    {tab==='sim'? <Simulator/> : tab==='exp'? <Experiments/> : tab==='col'? <Collection/> : <BlockTable/>}
+    {tab==='sim'? <Simulator/> : tab==='exp'? <Experiments/> : tab==='col'? <Collection/> : tab==='hou'? <Houses/> : <BlockTable/>}
   </div>;
 }
 ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
