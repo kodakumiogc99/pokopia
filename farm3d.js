@@ -5,29 +5,32 @@
    the pool end, z = 0 is the top layer of the natural ground, 1 and 2 are built above it. */
 (function () {
   "use strict";
-  var X = 7, Y = 13, REACH = 23, ROCK_R = 4, PICK = 10, TICK = 5;
+  var Y = 13, REACH = 23, ROCK_R = 4, PICK = 10, TICK = 5;
   var key = function (x, y, z) { return x + "," + y + "," + z; };
   var un = function (k) { return k.split(",").map(Number); };
   var N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  var RIDGE = [0, 2, 4, 6], DITCH = [1, 3, 5];
+  // width 7 = the photographed farm, width 3 = its first three columns as a trial build
+  function ridges(w) { var a = []; for (var x = 0; x < w; x += 2) a.push(x); return a; }
+  function ditches(w) { var a = []; for (var x = 1; x < w; x += 2) a.push(x); return a; }
 
-  var PHASES = [
+  function phases(w) { var R = ridges(w).length, N = ditches(w).length; return [
     { id: "hole", n: "挖岩石洞", item: null, why: "在田的位置每隔一格挖 1 格深，岩石要埋在土的正下方。" },
     { id: "rock", n: "埋沙沙岩石", item: "沙沙岩石", why: "岩石影響範圍是往上 1 格、往下 2 格，所以一定要緊貼在田土下面；再低一格就完全沒作用。" },
-    { id: "soil", n: "疊田土", item: "草原的草皮", why: "4 條田，每條 10 格，蓋在岩石上面。田比地面高 1 格，中間自然留出 3 條水溝。" },
-    { id: "base", n: "水池底座", item: "石磚", why: "後方 3×7 鋪滿一層，把水池墊高，水才會往田溝流下去。" },
-    { id: "wall", n: "水池圍牆", item: "石磚", why: "第二層留 3 個水池洞和 3 個水門口，其他補滿。" },
+    { id: "soil", n: "疊田土", item: "草原的草皮", why: R + " 條田，每條 10 格，蓋在岩石上面。田比地面高 1 格，中間自然留出 " + N + " 條水溝。" },
+    { id: "base", n: "水池底座", item: "石磚", why: "後方 3×" + w + " 鋪滿一層，把水池墊高，水才會往田溝流下去。" },
+    { id: "wall", n: "水池圍牆", item: "石磚", why: "第二層留 " + N + " 個水池洞和 " + N + " 個水門口，其他補滿。" },
     { id: "gate", n: "裝水門", item: "迷你水門", why: "每條水溝的入口一個。" },
-    { id: "switch", n: "裝開關", item: "貼牆開關", why: "裝在背面正中間上層：開關能影響後方 3 格深、左右 2 格，剛好蓋到 3 個水門。" },
-    { id: "stop", n: "溝尾擋水", item: "石磚", why: "水溝尾端各擋 1 塊，否則水會一路流到田外面。（這 3 塊是我加的，原教學沒列）" },
-    { id: "pool", n: "倒水", item: "美味之水", why: "含一口水，對著 3 個水池洞各吐一格，當作水源。" },
-    { id: "till", n: "耕田", item: null, why: "把 40 格土耕成農田土。" },
+    { id: "switch", n: "裝開關", item: "貼牆開關", why: "裝在背面正中間上層：開關能影響後方 3 格深、左右 2 格，蓋得到 " + N + " 個水門。" },
+    { id: "stop", n: "溝尾擋水", item: "石磚", why: "水溝尾端各擋 1 塊，否則水會一路流到田外面。（這是我加的，原教學沒列）" },
+    { id: "pool", n: "倒水", item: "美味之水", why: "含一口水，對著每個水池洞各吐一格，當作水源。" },
+    { id: "till", n: "耕田", item: null, why: "把 " + R * 10 + " 格土耕成農田土。" },
     { id: "seed", n: "播種", item: "豆子／番茄／馬鈴薯的種子", why: "小麥和西瓜枯掉不會掉果，不能用在這裡。" }
-  ];
+  ]; }
 
   function steps(opt) {
     opt = opt || {};
-    var S = [], x, y;
+    var X = opt.w || 7, RIDGE = ridges(X), DITCH = ditches(X), S = [], x, y;
+    S.w = X;
     var add = function (p, act, x, y, z, t) { S.push({ p: p, act: act, x: x, y: y, z: z, t: t }); };
     var rocks = [];
     RIDGE.forEach(function (x, i) { for (var k = 0; k < 5; k++) if (!opt.few || (i + k) % 2 === 0) rocks.push([x, 3 + 2 * k]); });
@@ -38,7 +41,7 @@
     for (y = 0; y < 3; y++) for (x = 0; x < X; x++) add("base", "put", x, y, 1, "stone");
     for (y = 0; y < 3; y++) for (x = 0; x < X; x++) if (y === 0 || DITCH.indexOf(x) < 0) add("wall", "put", x, y, 2, "stone");
     DITCH.forEach(function (x) { add("gate", "put", x, 2, 2, "gate"); });
-    add("switch", "put", 3, -1, 2, "switch");
+    add("switch", "put", (X - 1) / 2, -1, 2, "switch");
     if (!opt.noStop) DITCH.forEach(function (x) { add("stop", "put", x, Y, 1, "stone"); });
     DITCH.forEach(function (x) { add("pool", "put", x, 1, 2, "source"); });
     RIDGE.forEach(function (x) { for (y = 3; y < Y; y++) add("till", "turn", x, y, 1, "field"); });
@@ -48,7 +51,7 @@
 
   /* World after the first n steps. Everything at z <= 0 that was not dug is natural ground. */
   function world(S, n) {
-    var W = { b: {}, dug: {}, crop: {}, errors: [] };
+    var W = { w: S.w, b: {}, dug: {}, crop: {}, errors: [] };
     for (var i = 0; i < n; i++) {
       var s = S[i], k = key(s.x, s.y, s.z), here = at(W, s.x, s.y, s.z);
       if (s.act === "dig") { if (!here) W.errors.push([i, "挖到空氣"]); W.dug[k] = 1; delete W.b[k]; }
@@ -120,7 +123,7 @@
 
   function check(opt) {
     var S = steps(opt), W = world(S, S.length), on = flow(W, true), off = flow(W, false), F = fields(W), maps = dryMap(W);
-    var inside = function (k) { var p = un(k); return p[0] >= 0 && p[0] < X && p[1] >= 0 && p[1] < Y; };
+    var inside = function (k) { var p = un(k); return p[0] >= 0 && p[0] < S.w && p[1] >= 0 && p[1] < Y; };
     var hit = {}; maps.forEach(function (c) { c.forEach(function (k) { if (k) hit[k] = 1; }); });
     var sw = null, gates = []; Object.keys(W.b).forEach(function (k) { if (W.b[k] === "switch") sw = un(k); if (W.b[k] === "gate") gates.push(un(k)); });
     return { steps: S.length, errors: W.errors, fields: F.length, wetOpen: wet(W, on).length, wetShut: wet(W, off).length,
@@ -132,6 +135,6 @@
       outside: Object.keys(hit).filter(function (k) { return !inside(k); }).length };
   }
 
-  window.Farm3D = { X: X, Y: Y, TICK: TICK, PHASES: PHASES, steps: steps, world: world, at: at, flow: flow, fields: fields, wet: wet,
+  window.Farm3D = { Y: Y, TICK: TICK, phases: phases, ridges: ridges, steps: steps, world: world, at: at, flow: flow, fields: fields, wet: wet,
     dryMap: dryMap, dryTick: dryTick, check: check, key: key, un: un };
 })();

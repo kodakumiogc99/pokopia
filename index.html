@@ -94,7 +94,7 @@
   .hp>div{ min-width:0; } .hp .t{ display:flex; align-items:center; justify-content:center; text-align:center; border-radius:3px; font-size:11px; line-height:1.15; font-weight:700; color:#0a0f1a; overflow:hidden; overflow-wrap:anywhere; z-index:1; aspect-ratio:1; }
   .hp .t.est{ border:2px dashed rgba(10,15,26,.6); border-radius:6px; } .hp .z{ outline:2px solid #ffd27a; outline-offset:1px; border-radius:4px; }
   .hp .zl{ align-self:end; font-size:11px; line-height:1.2; color:#ffd27a; white-space:nowrap; }
-  .fb{ display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:12px; padding:12px; align-items:start; } .fb>.simmain{ grid-row:span 4; }
+  .fb{ display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:12px; padding:12px; align-items:start; } .fb>.simmain{ grid-row:span 5; }
   .stepbox{ background:#0d1422; border:1px solid var(--line); border-radius:8px; padding:9px 11px; margin:8px 0; font-size:14px; line-height:1.5; min-height:62px; } .stepbox .muted{ margin-top:2px; }
   /* houses */
   .hgrid{ padding:12px; display:grid; grid-template-columns:340px minmax(0,1fr); gap:12px; align-items:start; } .hgrid>*{ min-width:0; }
@@ -843,11 +843,11 @@ function Voxel({W,cur,live,peel,viewH}){
   const ref=useRef(null); const cam=useRef({yaw:2.5,pitch:.62,zoom:1}); const drag=useRef(null); const [,redraw]=useState(0); const [w,setW]=useState(600);
   useEffect(()=>{ const el=ref.current.parentElement; const f=()=>setW(el.clientWidth); f(); const o=new ResizeObserver(f); o.observe(el); return ()=>o.disconnect(); },[]);
   useEffect(()=>{ const cv=ref.current, dpr=window.devicePixelRatio||1; cv.width=w*dpr; cv.height=viewH*dpr; const g=cv.getContext('2d'); g.scale(dpr,dpr); g.clearRect(0,0,w,viewH);
-    const {yaw,pitch,zoom}=cam.current, ca=Math.cos(yaw),sa=Math.sin(yaw),cp=Math.cos(pitch),spp=Math.sin(pitch), S=Math.min(w/19,viewH/13)*zoom;
-    const P=(x,y,z)=>{ const a=x-3.5,b=y-6.5,rx=a*ca-b*sa,ry=a*sa+b*ca; return [w/2+rx*S, viewH/2+(ry*spp-(z-.8)*cp)*S, ry*cp+z*spp]; };
+    const {yaw,pitch,zoom}=cam.current, ca=Math.cos(yaw),sa=Math.sin(yaw),cp=Math.cos(pitch),spp=Math.sin(pitch), S=Math.min(w/(W.w+12),viewH/(9.5+W.w/2))*zoom;
+    const P=(x,y,z)=>{ const a=x-W.w/2,b=y-6.5,rx=a*ca-b*sa,ry=a*sa+b*ca; return [w/2+rx*S, viewH/2+(ry*spp-(z-.8)*cp)*S, ry*cp+z*spp]; };
     const C=[]; const solid=(x,y,z)=>{ const t=F3.at(W,x,y,z); return t&&t!=='gate'&&t!=='switch'&&t!=='rock'&&t!=='source'?t:null; };
     const box=(x,y,z,col,k,o={})=>C.push({x,y,z,col,k,i:o.i||0,h:o.h==null?1:o.h,a:o.a||1,d:P(x+.5,y+.5,z+.5+(o.lift||0))[2],lift:o.lift||0,cull:o.cull});
-    for(let x=-2;x<F3.X+2;x++) for(let y=-2;y<F3.Y+2;y++) for(let z=-1;z<=0;z++) if(F3.at(W,x,y,z)==='ground'&&!(z===-1&&solid(x,y,0))) box(x,y,z,V_COL.ground,'ground',{cull:1,a:peel?.35:1});
+    for(let x=-2;x<W.w+2;x++) for(let y=-2;y<F3.Y+2;y++) for(let z=-1;z<=0;z++) if(F3.at(W,x,y,z)==='ground'&&!(z===-1&&solid(x,y,0))) box(x,y,z,V_COL.ground,'ground',{cull:1,a:peel?.35:1});
     for(const k in W.b){ const [x,y,z]=F3.un(k), t=W.b[k]; if(t==='ground') continue;
       if(t==='rock') box(x,y,z,V_COL.rock,t,{i:.14,h:.8}); else if(t==='switch') box(x,y,z,V_COL.switch,t,{i:.3,h:.5,lift:.2});
       else if(t==='source') box(x,y,z,V_COL.source,t,{h:.75,a:.85}); else if(t==='gate') box(x,y,z,live&&!live.open?['#e9f0f8','#33507e','#3f619a']:V_COL.gate,t,{i:.06});
@@ -869,7 +869,7 @@ function Voxel({W,cur,live,peel,viewH}){
       [z,z+1].forEach(h=>{ e.forEach((p,i)=>{ const q=P(p[0],p[1],h); i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]); }); const q=P(e[0][0],e[0][1],h); g.lineTo(q[0],q[1]); });
       e.forEach(p=>{ const a=P(p[0],p[1],z),b=P(p[0],p[1],z+1); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); }); g.stroke(); }
     g.font='bold 12px sans-serif'; g.textAlign='center'; g.fillStyle='#ffe9b0';
-    for(let x=0;x<F3.X;x++){ const q=P(x+.5,F3.Y+2.5,1); g.fillText(x+1,q[0],q[1]); } for(let y=0;y<F3.Y;y++){ const q=P(-2.5,y+.5,1); g.fillText(y+1,q[0],q[1]); }
+    for(let x=0;x<W.w;x++){ const q=P(x+.5,F3.Y+2.5,1); g.fillText(x+1,q[0],q[1]); } for(let y=0;y<F3.Y;y++){ const q=P(-2.5,y+.5,1); g.fillText(y+1,q[0],q[1]); }
   });
   const down=e=>{ drag.current=[e.clientX,e.clientY]; e.currentTarget.setPointerCapture(e.pointerId); };
   const move=e=>{ if(!drag.current) return; const dx=e.clientX-drag.current[0],dy=e.clientY-drag.current[1]; drag.current=[e.clientX,e.clientY]; cam.current.yaw-=dx*.01; if(e.pointerType==='mouse') cam.current.pitch=Math.max(.25,Math.min(1.5,cam.current.pitch+dy*.008)); redraw(n=>n+1); };
@@ -881,18 +881,18 @@ function Voxel({W,cur,live,peel,viewH}){
 
 /* 一層的平面圖：格子上的數字是行、列 */
 function SliceMap({W,z,cur}){ const G={ground:'',rock:'岩',soil:'土',field:'田',stone:'石',gate:'門',source:'水',switch:'鈕'};
-  const cells=[<div key="c"></div>]; for(let x=0;x<F3.X;x++) cells.push(<div key={'x'+x} className="tdc axis">{x+1}</div>);
+  const cells=[<div key="c"></div>]; for(let x=0;x<W.w;x++) cells.push(<div key={'x'+x} className="tdc axis">{x+1}</div>);
   for(let y=-1;y<=F3.Y;y++){ cells.push(<div key={'y'+y} className="tdc axis">{y<0?'背':y+1}</div>);
-    for(let x=0;x<F3.X;x++){ const t=F3.at(W,x,y,z), me=cur&&cur.x===x&&cur.y===y&&cur.z===z, dug=W.dug[F3.key(x,y,z)]&&!t;
+    for(let x=0;x<W.w;x++){ const t=F3.at(W,x,y,z), me=cur&&cur.x===x&&cur.y===y&&cur.z===z, dug=W.dug[F3.key(x,y,z)]&&!t;
       cells.push(<div key={x+'_'+y} className="tdc" style={{background:dug?'#05080f':t?V_COL[t][0]:'#1a2436',color:dug?'#ffb454':'#0a0f1a',outline:me?'3px solid #ffe14a':'none',zIndex:me?1:0}}>{dug?'洞':t?G[t]:''}</div>); } }
-  return <div><div className="muted" style={{marginBottom:4}}>{Z_NAME[z]}（俯視，上方是水池）</div><div className="tdgrid" style={{gridTemplateColumns:`22px repeat(${F3.X},26px)`}}>{cells}</div></div>;
+  return <div><div className="muted" style={{marginBottom:4}}>{Z_NAME[z]}（俯視，上方是水池）</div><div className="tdgrid" style={{gridTemplateColumns:`22px repeat(${W.w},26px)`}}>{cells}</div></div>;
 }
 
-function FarmBuild(){
-  const S=useMemo(()=>F3.steps(),[]); const R=useMemo(()=>F3.check(),[]); const few=useMemo(()=>F3.check({few:true}),[]);
+function FarmBuild({w:fw}){ const small=fw===3;
+  const S=useMemo(()=>F3.steps({w:fw}),[]); const R=useMemo(()=>F3.check({w:fw}),[]); const few=useMemo(()=>small?null:F3.check({few:true}),[]);
   const [n,setN]=useState(S.length); const [play,setPlay]=useState(false); const [peel,setPeel]=useState(false); const [live,setLive]=useState(null); const [msg,setMsg]=useState(''); const [run,setRun]=useState(false); const tok=useRef(0);
   const W=useMemo(()=>F3.world(S,n),[n]); const cur=n>0&&n<S.length?S[n-1]:null;
-  const ph=F3.PHASES.map(p=>({...p,a:S.findIndex(s=>s.p===p.id),c:S.filter(s=>s.p===p.id).length})); const now=ph.find(p=>n>p.a&&n<=p.a+p.c)||ph[0];
+  const ph=F3.phases(fw).map(p=>({...p,a:S.findIndex(s=>s.p===p.id),c:S.filter(s=>s.p===p.id).length})); const now=ph.find(p=>n>p.a&&n<=p.a+p.c)||ph[0];
   const go=v=>{ tok.current++; setRun(false); setLive(null); setMsg(''); setN(Math.max(0,Math.min(S.length,v))); };
   useEffect(()=>()=>{ tok.current++; },[]);
   useEffect(()=>{ if(!play) return; if(n>=S.length){ setPlay(false); return; } const t=setTimeout(()=>go(n+1),now.id==='till'||now.id==='seed'?60:170); return ()=>clearTimeout(t); },[play,n]);
@@ -901,15 +901,15 @@ function FarmBuild(){
     const pour=async m=>{ const all=F3.flow(w,true), max=Math.max(...Object.values(all)); for(let d=0;d<=max&&ok();d++){ L.water=Object.fromEntries(Object.entries(all).filter(e=>e[1]<=d)); put(m); await wait(110); } };
     await pour('① 水門打開：水從水池穿過水門，落到田溝，流到溝尾'); if(!ok()) return; await wait(900); if(!ok()) return;
     L.stage=1; put(`② 每塊田旁邊都有水（${R.wetOpen}/${R.fields}），等作物成熟`); await wait(1800); if(!ok()) return;
-    L.open=false; L.water={}; put('③ 按開關：3 個水門同時關上，田溝的水退掉'); await wait(1500); if(!ok()) return;
+    L.open=false; L.water={}; put(`③ 按開關：${R.gates} 個水門關上，田溝的水退掉`); await wait(1500); if(!ok()) return;
     const maps=F3.dryMap(w), F=F3.fields(w); let t=0; while(ok()&&!F.every(k=>L.dry[k])){ t+=F3.TICK; F3.dryTick(maps,L.dry,{},Math.random); F.forEach(k=>{ if(L.dry[k]) L.fruit[k]=1; }); put(`④ 岩石把土弄乾，作物枯掉、果實掉在田上：${F.filter(k=>L.dry[k]).length}/${R.fields}，遊戲約 ${t} 秒`); await wait(650); }
-    if(!ok()) return; await wait(900); for(const x of [0,2,4,6]) for(let i=0;i<10;i++){ if(!ok()) return; const y=(x/2)%2?12-i:3+i; delete L.fruit[F3.key(x,y,1)]; put('⑤ 你沿著 4 條田走一遍，把果實吸起來（這步要自己動手）'); await wait(70); }
+    if(!ok()) return; await wait(900); for(const x of F3.ridges(fw)) for(let i=0;i<10;i++){ if(!ok()) return; const y=(x/2)%2?12-i:3+i; delete L.fruit[F3.key(x,y,1)]; put(`⑤ 你沿著 ${F3.ridges(fw).length} 條田走一遍，把果實吸起來（這步要自己動手）`); await wait(70); }
     await wait(600); if(!ok()) return; L.open=true; L.dry={}; L.stage=0; await pour('⑥ 再按一次開關放水，作物復活，不用重新播種'); if(ok()) setRun(false); }
-  const mats=[['沙沙岩石','20 顆（最少 10 顆也能動）'],['草原的草皮（或其他土）','40 塊'],['石磚（任何實心方塊）','39 塊'],['迷你水門','3 個'],['貼牆開關','1 個'],['美味之水','3 格'],['種子（豆子／番茄／馬鈴薯）','40 顆']];
+  const num=t=>S.filter(s=>s.t===t&&s.act==='put').length; const mats=[['沙沙岩石',num('rock')+' 顆'+(small?'':'（最少 10 顆也能動）')],['草原的草皮（或其他土）',num('soil')+' 塊'],['石磚（任何實心方塊）',num('stone')+' 塊'],['迷你水門',num('gate')+' 個'],['貼牆開關','1 個'],['美味之水',num('source')+' 格'],['種子（豆子／番茄／馬鈴薯）',R.fields+' 顆']];
   const slices=cur?[cur.z]:[0,1,2];
   const good=(ok,t)=><div className="mi"><b style={{color:ok?'#5fe39a':'#ff6b6b'}}>{ok?'✓':'✕'}</b> {t}</div>;
   return <div className="fb">
-    <div className="card simmain"><h2>一鍵枯萎農場：40 格田，{S.length} 步</h2>
+    <div className="card simmain"><h2>{small?'試蓋版':'完整版'}：{R.fields} 格田，{S.length} 步，佔地 {fw}×14 格</h2>
       <Voxel W={W} cur={cur} live={live} peel={peel} viewH={COARSE?360:470}/>
       <div className="stepbox"><b>{msg||(n===0?'空地，還沒動工':n>=S.length?'完工。按「跑一輪」看它怎麼運作':`第 ${n}/${S.length} 步：${stepText(cur)}`)}</b>{!msg&&n>0&&n<S.length&&<div className="muted">{now.why}</div>}</div>
       <input type="range" min="0" max={S.length} value={n} onChange={e=>{ setPlay(false); go(+e.target.value); }} style={{width:'100%'}} aria-label="施工進度"/>
@@ -922,14 +922,16 @@ function FarmBuild(){
     <div className="card"><h2>蓋完後的檢查</h2><div className="matlist">
       {good(!R.errors.length,`${S.length} 步都放得下去，沒有懸空或重疊`)}{good(R.wetOpen===R.fields,`開水門：${R.wetOpen}/${R.fields} 格田旁邊有水；水溝長 ${R.farthest} 格，在你實測的 23 格以內`)}{good(!R.wetShut,'關水門：田溝裡沒有剩水')}{good(!R.leak,'水沒有流到田外面')}
       {good(R.covered===R.fields,`岩石碰得到 ${R.covered}/${R.fields} 格田`)}{good(R.gatesHit===R.gates,`一個開關控制得到 ${R.gatesHit}/${R.gates} 個水門`)}</div>
-      <div className="big">全部枯完估計：20 顆岩石約 {R.time.typical} 秒（慢的時候 {R.time.slow} 秒），10 顆約 {few.time.typical} 秒（慢的時候 {few.time.slow} 秒）。要你實測。</div></div>
+      <div className="big">全部枯完估計：{num('rock')} 顆岩石約 {R.time.typical} 秒（慢的時候 {R.time.slow} 秒）{few&&`，10 顆約 ${few.time.typical} 秒（慢的時候 ${few.time.slow} 秒）`}。要你實測。</div></div>
+    {small&&<div className="card" style={{borderColor:'#2a6b45'}}><h2>試蓋時請錄這四件事</h2><ol style={{fontSize:13,lineHeight:1.7,margin:0,paddingLeft:20}}><li>開水門後，水有沒有流到溝尾、有沒有漏出去。</li><li>按開關後，水門有沒有關、田溝的水有沒有退乾淨。</li><li>從關水到 {R.fields} 格全部枯掉花了幾秒。</li><li>再放水後，作物有沒有自己復活。</li></ol>
+      <div className="big" style={{marginTop:6}}><b>成功後可以直接擴建：</b>這就是完整版的第 1–3 行，往第 4–7 行接著蓋就好，只有開關要移到第 4 行。</div></div>}
     <div className="card"><h2>蓋之前要知道</h2><ul style={{fontSize:13,lineHeight:1.7,margin:0,paddingLeft:18}}>
       <li><b>果實要自己撿。</b>掉下來的果實會卡在枯掉的作物上，平地放水沖不走；採集寶可夢也不撿農作物。想用水收，上面要再加一層瀑布。</li><li><b>下雨時岩石不會動</b>，等天晴再按。</li><li><b>周圍 4 格左右也會變乾</b>，別蓋在花田或其他菜園旁邊。</li><li><b>想加寬不能只多鋪一條田</b>：一個開關最多管左右各 2 格，再寬要用感應器接力。加長可以，水溝最長 23 格，岩石照樣每隔一格埋。</li></ul>
-      <div className="muted" style={{marginTop:8}}>結構照 <a style={{color:'var(--accent)'}} href="https://all0kay.com/poco-a-pokemon-auto-farm/">all0kay 的施工照片</a>還原，塊數與原文一致；岩石埋法與 <a style={{color:'var(--accent)'}} href="https://gamewith.jp/pocoapokemon/549091">GameWith</a> 相同；乾燥規則來自 <a style={{color:'var(--accent)'}} href="https://kyu49.github.io/Pokopia/harvest/">ぽこポケ学会</a>。施工順序是我改的：先挖洞埋岩石再鋪土，完成後的樣子相同，少挖一次。</div></div>
+      <div className="muted" style={{marginTop:8}}>結構照 <a style={{color:'var(--accent)'}} href="https://all0kay.com/poco-a-pokemon-auto-farm/">all0kay 的施工照片</a>還原，塊數與原文一致；岩石埋法與 <a style={{color:'var(--accent)'}} href="https://gamewith.jp/pocoapokemon/549091">GameWith</a> 相同；乾燥規則來自 <a style={{color:'var(--accent)'}} href="https://kyu49.github.io/Pokopia/harvest/">ぽこポケ学会</a>。{small&&'試蓋版是我從完整版切出來的，沒有人單獨蓋過。'}施工順序是我改的：先挖洞埋岩石再鋪土，完成後的樣子相同，少挖一次。</div></div>
   </div>;
 }
-function SimHome(){ const [m,setM]=useState('build'); return <div><div className="seg" style={{padding:'12px 12px 0',margin:0,maxWidth:520}}><span className={'lbtn '+(m==='build'?'on':'')} onClick={()=>setM('build')}>🧱 逐塊施工</span><span className={'lbtn '+(m==='flat'?'on':'')} onClick={()=>setM('flat')}>平面草稿（舊）</span></div>
-  {m==='build'?<FarmBuild/>:<div><div className="card" style={{margin:'12px 12px 0',borderColor:'#8a6a2a'}}><b style={{color:'#ffb454'}}>這裡的 ①–⑪ 先別照著蓋。</b><div className="big">它們只有一層平面，把岩石畫在田格上，還用了遊戲裡不存在的收集網，產量數字也不能當真。能蓋的版本請看「逐塊施工」。</div></div><Simulator/></div>}</div>; }
+function SimHome(){ const [m,setM]=useState('small'); return <div><div className="seg" style={{padding:'12px 12px 0',margin:0,maxWidth:640}}><span className={'lbtn '+(m==='small'?'on':'')} onClick={()=>setM('small')}>🧱 試蓋版 20 格</span><span className={'lbtn '+(m==='build'?'on':'')} onClick={()=>setM('build')}>🧱 完整版 40 格</span><span className={'lbtn '+(m==='flat'?'on':'')} onClick={()=>setM('flat')}>平面草稿（舊）</span></div>
+  {m!=='flat'?<FarmBuild key={m} w={m==='small'?3:7}/>:<div><div className="card" style={{margin:'12px 12px 0',borderColor:'#8a6a2a'}}><b style={{color:'#ffb454'}}>這裡的 ①–⑪ 先別照著蓋。</b><div className="big">它們只有一層平面，把岩石畫在田格上，還用了遊戲裡不存在的收集網，產量數字也不能當真。能蓋的版本請看「試蓋版」和「完整版」。</div></div><Simulator/></div>}</div>; }
 
 function App(){ const [tab,setTab]=useState('sim');
   return <div>
