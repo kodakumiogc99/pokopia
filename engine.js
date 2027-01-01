@@ -16,7 +16,7 @@
   var N4 = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 
   function defParams() {
-    return { flow_reach: 25, rock_r: 4, rock_per_tick: 10, sprink_r: 5, grow_per_day: 2 };
+    return { flow_reach: 23, rock_r: 4, rock_per_tick: 10, sprink_r: 5, grow_per_day: 2 };
   }
 
   // ---- Grid ----
