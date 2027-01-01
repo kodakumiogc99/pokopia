@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pokopia 自動化模擬器 (線上展示版)</title>
+<script src="./vendor/react.production.min.js"></script>
+<script src="./vendor/react-dom.production.min.js"></script>
+<script src="./vendor/babel.min.js"></script>
+<script src="./data.js"></script>
+<script src="./engine.js"></script>
+<script src="./shim.js"></script>
+<style>
+  :root{ --bg:#0f1420; --panel:#18202f; --line:#2a3650; --fg:#e6ecf5; --muted:#8aa0c0; --accent:#4ea3ff; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:"Segoe UI","Noto Sans TC",system-ui,sans-serif; background:var(--bg); color:var(--fg); }
+  h1{ font-size:18px; margin:0; }
+  .top{ display:flex; align-items:center; gap:14px; padding:10px 18px; border-bottom:1px solid var(--line); background:var(--panel); position:sticky; top:0; z-index:5; flex-wrap:wrap; }
+  .top .tag{ font-size:12px; color:var(--muted); }
+  .tabs{ display:flex; gap:6px; margin-left:auto; }
+  .tab{ padding:7px 14px; border-radius:8px 8px 0 0; background:#0d1422; border:1px solid var(--line); border-bottom:0; cursor:pointer; font-size:13px; color:var(--muted); }
+  .tab.on{ background:var(--accent); color:#06101f; font-weight:700; }
+  .wrap{ display:grid; grid-template-columns: 290px 1fr 300px; gap:12px; padding:12px; align-items:start; }
+  .card{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  .card h2{ font-size:12px; margin:0 0 9px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
+  select,input,button,textarea{ font:inherit; }
+  select,input[type=number],input[type=text],textarea{ width:100%; background:#0d1422; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:7px 9px; }
+  label.row{ display:flex; justify-content:space-between; align-items:center; gap:8px; margin:6px 0; font-size:13px; }
+  label.row span{ color:var(--muted); }
+  label.row input[type=number]{ width:88px; }
+  button{ background:var(--accent); color:#06101f; border:0; border-radius:8px; padding:9px 12px; font-weight:600; cursor:pointer; width:100%; margin-top:8px; }
+  button.ghost{ background:#223252; color:var(--fg); } button.small{ width:auto; padding:6px 10px; font-size:12px; margin-top:0; }
+  .ctrlrow{ display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px; }
+  .ctrlrow button{ width:auto; margin-top:0; padding:5px 10px; font-size:13px; }
+  .pills{ display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .pill{ font-size:12px; padding:5px 9px; border-radius:20px; border:1px solid var(--line); background:#0d1422; color:var(--muted); cursor:pointer; }
+  .pill.on{ background:var(--accent); color:#06101f; border-color:var(--accent); font-weight:600; }
+  .canvaswrap{ overflow:auto; background:#0a0f1a; border-radius:10px; border:1px solid var(--line); text-align:left; }
+  canvas.scene{ image-rendering:pixelated; cursor:crosshair; display:block; }
+  .pool{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .poolitem{ width:62px; text-align:center; cursor:grab; border:1px solid var(--line); border-radius:9px; padding:5px 2px 4px; background:#0d1422; user-select:none; }
+  .poolitem.on{ border-color:var(--accent); background:#12243c; box-shadow:0 0 0 1px var(--accent) inset; }
+  .poolitem canvas{ image-rendering:pixelated; } .poolitem div{ font-size:10px; color:var(--muted); margin-top:1px; line-height:1.15; }
+  .metrics{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .m{ background:#0d1422; border:1px solid var(--line); border-radius:8px; padding:8px; }
+  .m b{ display:block; font-size:19px; } .m small{ color:var(--muted); font-size:11px; }
+  .m.warn b{ color:#ff6b6b; } .m.ok b{ color:#5fe39a; }
+  .muted{ color:var(--muted); font-size:12px; line-height:1.6; } .err{ color:#ff6b6b; font-size:12px; }
+  table.cyc,table.ps{ width:100%; border-collapse:collapse; font-size:12px; margin-top:8px; }
+  table.cyc th,table.cyc td,table.ps th,table.ps td{ border-bottom:1px solid var(--line); padding:4px 6px; text-align:right; }
+  table.cyc th:first-child,table.cyc td:first-child,table.ps th:first-child,table.ps td:first-child{ text-align:left; }
+  table.ps td{ text-align:left; }
+  .hint{ font-size:11px; color:var(--muted); margin-top:6px; }
+  /* top-down 俯瞰 */
+  .tdwrap{ overflow:auto; background:#0a0f1a; border-radius:10px; border:1px solid var(--line); padding:6px; }
+  .tdgrid{ display:grid; gap:1px; width:max-content; }
+  .tdc{ width:26px; height:26px; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; border-radius:3px; color:#0a0f1a; }
+  .tdc.axis{ background:transparent; color:var(--muted); font-size:11px; font-weight:600; }
+  .tdc.axis5{ color:#ffd27a; }
+  .tdc.dim{ background:#121a28 !important; color:#2a3650; }
+  .tdc.ref{ box-shadow:0 0 0 2px #fff inset; }
+  .tdc.band{ box-shadow:0 0 0 1px rgba(255,210,122,.5) inset; }
+  .layerbtns{ display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 8px; }
+  .lbtn{ font-size:12px; padding:5px 10px; border-radius:8px; border:1px solid var(--line); background:#0d1422; color:var(--muted); cursor:pointer; }
+  .lbtn.on{ background:var(--accent); color:#06101f; font-weight:700; border-color:var(--accent); }
+  .matlist{ display:flex; flex-direction:column; gap:6px; margin:4px 0 8px; font-size:13px; }
+  .matlist .mi{ background:#0d1422; border:1px solid var(--line); border-radius:8px; padding:6px 10px; }
+  .matlist .mi b{ color:#cfe; } .matlist .mi .cnt{ color:#ffd27a; font-weight:700; }
+  .matlist .mi .sub{ color:var(--muted); font-size:11px; margin-top:2px; }
+  /* experiments */
+  .explist{ display:flex; flex-direction:column; gap:14px; }
+  .expcard{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .expcard .hd{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .eid{ font-weight:800; font-size:15px; color:var(--accent); }
+  .chip{ font-size:11px; padding:2px 8px; border-radius:20px; background:#0d1422; border:1px solid var(--line); color:var(--muted); }
+  .chip.done{ background:#15402a; color:#5fe39a; border-color:#2a6b45; }
+  .conf-high{ color:#5fe39a; } .conf-med{ color:#e8cf4a; } .conf-low{ color:#ff9f45; } .conf-vlow{ color:#ff6b6b; }
+  .exp2{ display:grid; grid-template-columns:1fr 1.1fr; gap:14px; margin-top:10px; }
+  .sect{ margin-top:8px; } .sect h4{ margin:0 0 4px; font-size:12px; color:var(--muted); }
+  .sect ul,.sect ol{ margin:2px 0; padding-left:18px; font-size:13px; line-height:1.5; }
+  .feedbk textarea{ height:90px; } .ulist a{ color:var(--accent); font-size:12px; display:block; }
+  .big{ font-size:13px; line-height:1.6; } .analysisbox{ background:#0d1a14; border:1px solid #244; border-radius:8px; padding:8px; font-size:13px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useRef,useMemo,useCallback}=React;
+
+/* ===== tiles ===== */
+const TW=38, TH=19, H_TALL=22, H_MED=13, H_LOW=7, H_FLAT=4;
+const TILE = {
+ '.':{name:'地面', c:['#7cc24e','#4f7a2e','#64982f'], h:H_LOW,  kind:'ground'},
+ '#':{name:'方塊', c:['#c0914f','#6e4f2c','#8c6a3b'], h:H_TALL, kind:'cube'},
+ 'W':{name:'牆',   c:['#9aa3ad','#515a66','#707a86'], h:H_TALL, kind:'wall'},
+ 'F':{name:'菜田', c:['#8a5a2e','#4a2f18','#5f3d20'], h:H_LOW,  kind:'field'},
+ '~':{name:'水道', c:['#3aa0e8','#1f5f9e','#2b7bc4'], h:H_FLAT, kind:'water'},
+ 'S':{name:'水源', c:['#2b8fd8','#15558f','#1f6fb0'], h:H_FLAT, kind:'source'},
+ 'R':{name:'沙沙岩',c:['#e7d7a4','#9c8a5a','#c2ab74'], h:H_MED, kind:'rock'},
+ 'K':{name:'灑水器',c:['#c7d0d8','#5a6470','#8a95a2'], h:H_MED, kind:'sprink'},
+ 'N':{name:'感應器',c:['#3a4152','#232838','#2e3444'], h:H_MED, kind:'sensor'},
+ 'G':{name:'水門', c:['#8fb6c9','#4a6b7c','#6a93a6'], h:H_MED, kind:'gate'},
+ 'M':{name:'收集口',c:['#caa23a','#7a5f1c','#a2842c'], h:H_LOW, kind:'mesh'},
+ 'T':{name:'標記', c:['#d85fd0','#7a2a74','#a63c9e'], h:H_LOW, kind:'mark'},
+ 'H':{name:'棲地', c:['#b06a3a','#6e3f20','#8c5230'], h:H_MED, kind:'habitat'},
+ 'B':{name:'寄放箱',c:['#c79a5a','#7a5a2a','#a2803c'], h:H_MED, kind:'box'},
+ 'U':{name:'放鬆家具',c:['#e08aa6','#8a3a54','#b25074'], h:H_LOW, kind:'furn'},
+ 'D':{name:'裝飾/玩具',c:['#6ad0c0','#2a7a6e','#3fa294'], h:H_LOW, kind:'deco'},
+ 'C':{name:'收集寶可夢',c:['#e8c84a','#a8891c','#c7a82c'], h:H_MED, kind:'pkmn'},
+ '1':{name:'豆',   c:['#8a5a2e','#4a2f18','#5f3d20'], h:H_LOW, kind:'field', crop:1},
+ '2':{name:'番茄', c:['#8a5a2e','#4a2f18','#5f3d20'], h:H_LOW, kind:'field', crop:2},
+ '3':{name:'馬鈴薯',c:['#8a5a2e','#4a2f18','#5f3d20'],h:H_LOW, kind:'field', crop:3},
+ '4':{name:'小麥', c:['#8a5a2e','#4a2f18','#5f3d20'], h:H_LOW, kind:'field', crop:4},
+ '5':{name:'西瓜', c:['#8a5a2e','#4a2f18','#5f3d20'], h:H_LOW, kind:'field', crop:5},
+};
+const PALETTE_ORDER=['.','#','W','F','~','S','R','K','N','G','M','H','B','U','D','C','1','2','3','4','5'];
+const CROP_COL={1:['#6ab04a','#3c7a2a'],2:['#e2473b','#9e2820'],3:['#caa05a','#7a5a2a'],4:['#e8cf4a','#a88f1c'],5:['#2f8f5a','#1c5f3a']};
+// 代號 → Pokopia 實際方塊名稱 + 可替代（名稱來源 Serebii/Bulbapedia 英文在地化）
+const BLOCKS={
+ '.':{official:'一般土壤／草地', alts:['貝殼土','條紋土','純白土','草地(Field grass)','任何可站立地塊'], note:'基礎地面，任何地塊皆可（英:Ordinary soil）'},
+ '#':{official:'一般土壤方塊', alts:['石灰岩','混凝土','礫石','砂岩','黏土','海沙','任何實心方塊'], note:'結構填充；任何實心方塊都行'},
+ 'W':{official:'任一「牆」方塊（磚牆／石磚牆／混凝土牆）', alts:['鵝卵石牆','粗面牆','金屬牆','石紋牆','圍網 Netting','直接用實心方塊堆高'], note:'功能＝擋水／圍邊界，任何牆或實心方塊皆可'},
+ 'F':{official:'農田土', alts:['各地形版農田土（海灘／山脊／空島）'], note:'唯一能種菜的地面：用 Rototiller 耕耘機把土耕成農田土（英:Farm soil）'},
+ '~':{official:'水／流動水道', alts:['海水（可澆水）','⚠ 泥水＝不會澆水，勿用'], note:'用 Water Gun 吸水／吐水鋪設；水道要連到水源'},
+ 'S':{official:'水源（主水源）', alts:['海水源','溫泉水源'], note:'水的源頭，移除它整片水會消失（英:Water source）'},
+ 'R':{official:'乾燥岩（さらさらいわ）', alts:['（效果獨有，無替代）'], note:'英文在地化名 Smooth Rock；讓周圍乾燥'},
+ 'K':{official:'灑水器', alts:['（無替代）'], note:'需 5 格內有水源才會動作（英:Sprinkler）'},
+ 'N':{official:'雷射感應器', alts:['地板開關','牆壁開關'], note:'偵測到就觸發連動裝置（英:Laser sensor）'},
+ 'G':{official:'迷你水門', alts:['（無替代）'], note:'開關水流的閘門，頂部有把手（英:Mini floodgate）'},
+ 'M':{official:'⚠ 無確定對應物（遊戲中沒找到「接掉落物的網」）', alts:['圍網 Netting（只能圍，非收集）','靠寶可夢自己撿','寄放箱 Community box（非自動）'], note:'收集機制待實驗 F4／F5 確認，先別當成確定存在'},
+ 'T':{official:'標記用（非實際方塊）', alts:['放任何醒目方塊當記號'], note:'只是藍圖對位參考'},
+ 'H':{official:'棲地 すみか（放掉落素材的寶可夢）', alts:['依該寶可夢需求、用對應素材蓋成牠的理想環境棲地'], note:'寶可夢住這裡，並在周圍掉素材'},
+ 'B':{official:'寄放箱 Community box', alts:['任何收納箱'], note:'收集寶可夢把撿到的素材放這；最終集中於此'},
+ 'U':{official:'放鬆家具（床／椅／墊）', alts:['該寶可夢喜歡的放鬆類家具；床大小要合身'], note:'提升舒適度＝提高產量；放棲地附近'},
+ 'D':{official:'裝飾／玩具家具', alts:['該寶可夢喜歡的裝飾或玩具'], note:'補足舒適度升級用'},
+ 'C':{official:'收集寶可夢（Gather 採集／Storage 收納 專長）', alts:['具撿拾/收納專長的寶可夢；加工產線則改放對應專長(Chop/Burn/Recycle/Crush)'], note:'會撿起周圍掉落物放進寄放箱'},
+ '1':{official:'豆（種子種在農田土）', alts:[], note:'枯萎會掉果（英:Bean）'},
+ '2':{official:'番茄', alts:[], note:'枯萎會掉果（英:Tomato）'},
+ '3':{official:'馬鈴薯', alts:[], note:'枯萎會掉果（英:Potato）'},
+ '4':{official:'小麥', alts:[], note:'枯萎不掉果（英:Wheat）'},
+ '5':{official:'西瓜', alts:[], note:'枯萎不掉果（英:Watermelon）'},
+};
+// 建造分層（由下往上、依施作順序）
+const LAYERS=[
+ {key:'base', name:'① 外框/基礎', tiles:['W','#'], desc:'先圍外牆、放基礎方塊'},
+ {key:'ground',name:'② 地面',     tiles:['.'],     desc:'鋪/整地面（多為原地形）'},
+ {key:'water',name:'③ 水系',      tiles:['~','S','G'], desc:'挖水道、放水源與水門'},
+ {key:'field',name:'④ 菜田/作物',  tiles:['F','1','2','3','4','5'], desc:'整成菜田、種作物'},
+ {key:'dev',  name:'⑤ 岩石/裝置',  tiles:['R','K','N','M','T'], desc:'最後放沙沙岩、灑水器、感應器、收集口'},
+ {key:'collect',name:'⑥ 棲地/家具/收集', tiles:['H','U','D','C','B'], desc:'放棲地、喜歡的家具、收集(採集)寶可夢與寄放箱'},
+];
+const REF_TILES=new Set(['R','K','S','G','N','M','T']); // 俯瞰時加白框好對位
+
+function px(ctx,x,y,w,h,col){ ctx.fillStyle=col; ctx.fillRect(x|0,y|0,w,h); }
+function poly(ctx,pts,col){ ctx.fillStyle=col; ctx.beginPath(); ctx.moveTo(pts[0][0],pts[0][1]);
+  for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i][0],pts[i][1]); ctx.closePath(); ctx.fill(); }
+function drawVoxel(ctx,cx,cy,ch){
+  const t=TILE[ch]||TILE['.']; const h=t.h; const [top,left,right]=t.c; const ty=cy-h;
+  poly(ctx,[[cx-TW/2,ty],[cx,ty+TH/2],[cx,cy+TH/2],[cx-TW/2,cy]],left);
+  poly(ctx,[[cx,ty+TH/2],[cx+TW/2,ty],[cx+TW/2,cy],[cx,cy+TH/2]],right);
+  poly(ctx,[[cx,ty-TH/2],[cx+TW/2,ty],[cx,ty+TH/2],[cx-TW/2,ty]],top);
+  ctx.strokeStyle='rgba(255,255,255,.18)'; ctx.lineWidth=1; ctx.beginPath();
+  ctx.moveTo(cx-TW/2,ty); ctx.lineTo(cx,ty-TH/2); ctx.lineTo(cx+TW/2,ty); ctx.stroke();
+  drawDeco(ctx,ch,cx,ty,cy);
+}
+function drawDeco(ctx,ch,cx,ty,cy){
+  const t=TILE[ch]||TILE['.']; const k=t.kind;
+  if(k==='ground'){ px(ctx,cx-8,ty-2,2,2,'#8fd25e'); px(ctx,cx+5,ty+1,2,2,'#8fd25e'); px(ctx,cx-1,ty-4,2,2,'#8fd25e'); }
+  if(k==='wall'){ ctx.strokeStyle='rgba(0,0,0,.25)'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(cx-TW/2,ty+TH*0.55); ctx.lineTo(cx,ty+TH*0.05); ctx.stroke(); }
+  if(k==='field'){ ctx.strokeStyle='rgba(0,0,0,.28)'; ctx.lineWidth=1;
+    for(let i=-1;i<=1;i++){ ctx.beginPath(); ctx.moveTo(cx-TW/2+(i+1)*4,ty+(i+1)*2); ctx.lineTo(cx+i*5,ty+TH/2-(1-i)); ctx.stroke(); }
+    if(t.crop) drawCrop(ctx,t.crop,cx,ty); }
+  if(k==='water'){ px(ctx,cx-6,ty-1,3,1,'rgba(255,255,255,.7)'); px(ctx,cx+3,ty+2,2,1,'rgba(255,255,255,.55)'); }
+  if(k==='source'){ px(ctx,cx-6,ty-1,3,1,'rgba(255,255,255,.8)'); px(ctx,cx-3,ty-3,6,6,'rgba(255,255,255,.9)'); px(ctx,cx-2,ty-2,4,4,'#d6f0ff'); px(ctx,cx-1,ty-1,2,2,'#8fd4ff'); }
+  if(k==='rock'){ px(ctx,cx-6,ty,2,2,'#fff6d8'); px(ctx,cx+4,ty-2,2,2,'#c9b57a'); px(ctx,cx,ty+3,2,2,'#b09858'); px(ctx,cx-2,ty-3,2,2,'#fff6d8'); px(ctx,cx+6,ty+2,2,2,'#c9b57a'); }
+  if(k==='sprink'){ px(ctx,cx-2,ty-11,4,11,'#9aa6b2'); px(ctx,cx-5,ty-13,10,3,'#cfd8e0'); px(ctx,cx-9,ty-7,2,2,'#5fc8ff'); px(ctx,cx+7,ty-9,2,2,'#5fc8ff'); px(ctx,cx-1,ty-16,2,2,'#5fc8ff'); }
+  if(k==='sensor'){ px(ctx,cx-2,ty-13,4,13,'#2e3444'); px(ctx,cx-3,ty-16,6,4,'#1b2030'); px(ctx,cx-1,ty-15,3,2,'#ff4d4d'); }
+  if(k==='gate'){ px(ctx,cx-9,ty-12,2,13,'#6a93a6'); px(ctx,cx+7,ty-12,2,13,'#6a93a6'); px(ctx,cx-9,ty-14,18,3,'#9fd0e0'); px(ctx,cx-2,ty-18,4,4,'#d8b24a'); px(ctx,cx-6,ty-4,12,4,'rgba(90,200,255,.6)'); }
+  if(k==='mesh'){ ctx.strokeStyle='rgba(40,30,0,.5)'; ctx.lineWidth=1; for(let i=-2;i<=2;i++){ ctx.beginPath(); ctx.moveTo(cx+i*5,ty-TH/2+2); ctx.lineTo(cx+i*5,ty+TH/2-2); ctx.stroke(); } }
+  if(k==='mark'){ ctx.fillStyle='#fff'; ctx.font='bold 10px sans-serif'; ctx.textAlign='center'; ctx.fillText('?',cx,ty+3); }
+  if(k==='habitat'){ px(ctx,cx-7,ty-11,14,11,'#7a4a28'); px(ctx,cx-8,ty-13,16,3,'#5a3418'); px(ctx,cx-4,ty-5,8,5,'#241510'); } // 小屋＋暗洞口
+  if(k==='box'){ px(ctx,cx-7,ty-10,14,10,'#a07a3a'); px(ctx,cx-7,ty-10,14,2,'#c79a5a'); px(ctx,cx-7,ty-5,14,1,'#5a3f1c'); px(ctx,cx-1,ty-10,2,10,'#5a3f1c'); } // 木箱
+  if(k==='furn'){ px(ctx,cx-8,ty-5,16,5,'#d890a8'); px(ctx,cx-7,ty-8,6,4,'#fff0f4'); px(ctx,cx-8,ty-1,16,1,'#8a3a54'); } // 床＋枕
+  if(k==='deco'){ px(ctx,cx-3,ty-9,6,8,'#5fd0c0'); px(ctx,cx-1,ty-12,2,3,'#2a7a6e'); px(ctx,cx-4,ty-1,8,2,'#2a7a6e'); } // 玩具/盆栽
+  if(k==='pkmn'){ px(ctx,cx-6,ty-12,12,6,'#e24a4a'); px(ctx,cx-6,ty-6,12,6,'#eef'); px(ctx,cx-7,ty-7,14,2,'#333'); px(ctx,cx-2,ty-8,4,4,'#333'); px(ctx,cx-1,ty-7,2,2,'#eef'); } // 寶可夢(球)
+}
+function drawCrop(ctx,crop,cx,ty){ const [a,b]=CROP_COL[crop];
+  if(crop===1){ px(ctx,cx-1,ty-14,3,14,b); px(ctx,cx-5,ty-11,4,3,a); px(ctx,cx+2,ty-8,4,3,a); px(ctx,cx-4,ty-5,4,3,a); }
+  else if(crop===2){ px(ctx,cx-4,ty-12,8,11,b); px(ctx,cx-3,ty-9,4,4,a); px(ctx,cx+1,ty-5,3,3,a); px(ctx,cx-4,ty-4,3,3,a); }
+  else if(crop===3){ px(ctx,cx-5,ty-9,10,6,a); px(ctx,cx-3,ty-1,4,3,'#8a6a3a'); px(ctx,cx+2,ty-1,3,3,'#8a6a3a'); }
+  else if(crop===4){ for(let i=-1;i<=1;i++){ px(ctx,cx+i*4,ty-15,2,15,b); px(ctx,cx+i*4-1,ty-18,4,4,a); } }
+  else if(crop===5){ px(ctx,cx-6,ty-2,12,3,'#3c7a2a'); px(ctx,cx-5,ty-11,10,9,a); px(ctx,cx-2,ty-11,1,9,'#1c5f3a'); px(ctx,cx+2,ty-11,1,9,'#1c5f3a'); px(ctx,cx-5,ty-7,10,1,'#1c5f3a'); } }
+function spriteCanvas(ch,size=48){ const cv=document.createElement('canvas'); const dpr=2; cv.width=size*dpr; cv.height=size*dpr;
+  const ctx=cv.getContext('2d'); ctx.scale(dpr,dpr); ctx.imageSmoothingEnabled=false; drawVoxel(ctx,size/2,size/2+6,ch); return cv; }
+
+function parseGrid(s){ const lines=(s||'.').replace(/\r/g,'').split('\n'); const cols=Math.max(1,...lines.map(l=>l.length));
+  return lines.map(l=>{ const a=[]; for(let i=0;i<cols;i++){ const ch=l[i]||'.'; a.push(TILE[ch]?ch:'.'); } return a; }); }
+function serialize(cells){ return cells.map(r=>r.join('')).join('\n'); }
+function rotateCW(cells){ const R=cells.length, C=cells[0].length; const n=[];
+  for(let c=0;c<C;c++){ const row=[]; for(let r=R-1;r>=0;r--) row.push(cells[r][c]); n.push(row); } return n; }
+
+/* ===== 等距場景（可縮放） ===== */
+function shade(hex,f){ const n=parseInt(hex.slice(1),16); let r=(n>>16)&255,g=(n>>8)&255,b=n&255;
+  r=Math.max(0,Math.min(255,r*f))|0; g=Math.max(0,Math.min(255,g*f))|0; b=Math.max(0,Math.min(255,b*f))|0;
+  return '#'+((1<<24)+(r<<16)+(g<<8)+b).toString(16).slice(1); }
+function ptInQuad(px,py,q){ let s=0; for(let i=0;i<4;i++){ const a=q[i],b=q[(i+1)%4];
+  const cr=(b[0]-a[0])*(py-a[1])-(b[1]-a[1])*(px-a[0]); const sg=cr>=0?1:-1; if(i===0)s=sg; else if(sg!==s) return false; } return true; }
+
+/* ===== 3D 軌道相機場景（右鍵自由旋轉 水平360°＋上下俯仰） ===== */
+function Scene({cells,overlays,mode,brush,onPaint,readOnly,viewH=520}){
+  const wrapRef=useRef(null); const ref=useRef(null); const hoverRef=useRef(null);
+  const cam=useRef({yaw:0.72,pitch:0.95,zoom:1,panX:0,panY:0});
+  const drag=useRef(null); const [vw,setVw]=useState(880);
+  const R=cells.length, C=cells[0].length; const VH=viewH;
+  const S0=30, HUNIT=22, gx=C/2, gy=R/2, LIGHT=[-0.4,-0.45,0.8];
+  useEffect(()=>{ const el=wrapRef.current; if(!el) return;
+    const ro=new ResizeObserver(()=>setVw(el.clientWidth||880)); ro.observe(el); setVw(el.clientWidth||880); return ()=>ro.disconnect(); },[]);
+  function basis(){ const {yaw,pitch}=cam.current; return {sa:Math.sin(yaw),ca:Math.cos(yaw),se:Math.sin(pitch),ce:Math.cos(pitch)}; }
+  function proj(x,y,z,S,b){ const px=x-gx,py=y-gy; const rx=px*b.ca-py*b.sa, ry=px*b.sa+py*b.ca; return [rx*S,(-ry*b.se-z*b.ce)*S]; }
+  function keyOf(x,y,z,b){ const px=x-gx,py=y-gy; const ry=px*b.sa+py*b.ca; return ry*b.ce - z*b.se; }
+  function hzOf(ch){ const t=TILE[ch]||TILE['.']; return (t.h||10)/HUNIT; }
+  function fit(){ const b=basis(); let xN=1e9,xX=-1e9,yN=1e9,yX=-1e9;
+    [[0,0,0],[C,0,0],[0,R,0],[C,R,0],[0,0,2],[C,0,2],[0,R,2],[C,R,2]].forEach(([x,y,z])=>{ const[sx,sy]=proj(x,y,z,S0,b); xN=Math.min(xN,sx);xX=Math.max(xX,sx);yN=Math.min(yN,sy);yX=Math.max(yX,sy); });
+    const z=Math.min(1.8,Math.max(0.2,Math.min((vw-40)/(xX-xN||1),(VH-40)/(yX-yN||1)))); cam.current.zoom=z; cam.current.panX=0; cam.current.panY=0; }
+  function draw(){ const cv=ref.current; if(!cv) return; const dpr=window.devicePixelRatio||1;
+    cv.width=vw*dpr; cv.height=VH*dpr; cv.style.width=vw+'px'; cv.style.height=VH+'px';
+    const ctx=cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,vw,VH); ctx.imageSmoothingEnabled=false;
+    const b=basis(); const S=S0*cam.current.zoom, ox=vw/2+cam.current.panX, oy=VH/2+cam.current.panY;
+    const P=(x,y,z)=>{ const[sx,sy]=proj(x,y,z,S,b); return [ox+sx,oy+sy]; };
+    const camDir=[b.ce*b.sa,b.ce*b.ca,b.se];
+    const list=[]; for(let r=0;r<R;r++) for(let c=0;c<C;c++) list.push([r,c,keyOf(c+0.5,r+0.5,0,b)]);
+    list.sort((p,q)=>q[2]-p[2]);
+    for(const [r,c] of list){ const ch=cells[r][c]; const t=TILE[ch]||TILE['.']; const hz=hzOf(ch); const top=t.c[0];
+      const x0=c,x1=c+1,y0=r,y1=r+1;
+      const faces=[ {n:[1,0,0], p:[[x1,y0,0],[x1,y1,0],[x1,y1,hz],[x1,y0,hz]]},
+                    {n:[-1,0,0],p:[[x0,y1,0],[x0,y0,0],[x0,y0,hz],[x0,y1,hz]]},
+                    {n:[0,1,0], p:[[x1,y1,0],[x0,y1,0],[x0,y1,hz],[x1,y1,hz]]},
+                    {n:[0,-1,0],p:[[x0,y0,0],[x1,y0,0],[x1,y0,hz],[x0,y0,hz]]} ];
+      for(const f of faces){ if(f.n[0]*camDir[0]+f.n[1]*camDir[1]+f.n[2]*camDir[2]<=0.001) continue;
+        const lit=Math.max(0,f.n[0]*LIGHT[0]+f.n[1]*LIGHT[1]+f.n[2]*LIGHT[2]);
+        poly(ctx, f.p.map(q=>P(q[0],q[1],q[2])), shade(top,0.5+0.35*lit)); }
+      const tp=[[x0,y0,hz],[x1,y0,hz],[x1,y1,hz],[x0,y1,hz]].map(q=>P(q[0],q[1],q[2]));
+      poly(ctx,tp,top);
+      ctx.strokeStyle='rgba(0,0,0,.2)'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(tp[0][0],tp[0][1]); for(let i=1;i<4;i++)ctx.lineTo(tp[i][0],tp[i][1]); ctx.closePath(); ctx.stroke();
+      if(overlays && mode!=='none'){ let col=null,label=null;
+        if(mode==='cover' && overlays.cover && overlays.cover[r][c]>0){ col='rgba(255,150,40,.5)'; label=overlays.cover[r][c]; }
+        else if(mode==='watered' && overlays.watered && overlays.watered[r][c]) col='rgba(90,230,150,.5)';
+        else if(mode==='reached' && overlays.reached && overlays.reached[r][c]) col='rgba(80,160,255,.5)';
+        else if(mode==='suppressed' && overlays.suppressed && overlays.suppressed[r][c]) col='rgba(230,180,40,.5)';
+        if(col){ poly(ctx,tp,col); if(label!=null){ const m=P(c+0.5,r+0.5,hz); ctx.fillStyle='#2a1500'; ctx.font='bold '+Math.max(9,11*cam.current.zoom|0)+'px sans-serif'; ctx.textAlign='center'; ctx.fillText(label,m[0],m[1]+4); } } }
+      const m=P(c+0.5,r+0.5,hz); const k=S/40;
+      if(k>0.4){ ctx.save(); ctx.translate(m[0],m[1]); ctx.scale(k,k); drawDeco(ctx,ch,0,0,TH/2); ctx.restore(); }
+    }
+    const hv=hoverRef.current;
+    if(hv&&!readOnly){ const [r,c]=hv; const hz=hzOf(cells[r][c]); const tp=[[c,r,hz],[c+1,r,hz],[c+1,r+1,hz],[c,r+1,hz]].map(q=>P(q[0],q[1],q[2]));
+      ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(tp[0][0],tp[0][1]); for(let i=1;i<4;i++)ctx.lineTo(tp[i][0],tp[i][1]); ctx.closePath(); ctx.stroke(); } }
+  const fitKey=R+'x'+C+'z'+VH+'w'+vw;
+  useEffect(()=>{ fit(); draw(); },[fitKey]);
+  useEffect(draw);
+  function pick(e){ const rect=ref.current.getBoundingClientRect(); const mx=e.clientX-rect.left, my=e.clientY-rect.top;
+    const b=basis(); const S=S0*cam.current.zoom, ox=vw/2+cam.current.panX, oy=VH/2+cam.current.panY;
+    const P=(x,y,z)=>{ const[sx,sy]=proj(x,y,z,S,b); return [ox+sx,oy+sy]; };
+    let best=null,bk=1e9; for(let r=0;r<R;r++) for(let c=0;c<C;c++){ const hz=hzOf(cells[r][c]);
+      const q=[[c,r,hz],[c+1,r,hz],[c+1,r+1,hz],[c,r+1,hz]].map(p=>P(p[0],p[1],p[2]));
+      if(ptInQuad(mx,my,q)){ const kk=keyOf(c+0.5,r+0.5,hz,b); if(kk<bk){ bk=kk; best=[r,c]; } } } return best; }
+  function onWheel(e){ e.preventDefault(); const rect=ref.current.getBoundingClientRect(); const mx=e.clientX-rect.left-vw/2, my=e.clientY-rect.top-VH/2;
+    const cm=cam.current; const old=cm.zoom; const nz=Math.max(0.2,Math.min(4,old*(e.deltaY<0?1.12:0.89)));
+    cm.panX=mx-(mx-cm.panX)*(nz/old); cm.panY=my-(my-cm.panY)*(nz/old); cm.zoom=nz; draw(); }
+  function onDown(e){ if(e.button===2){ drag.current={m:'orbit',x:e.clientX,y:e.clientY}; e.preventDefault(); }
+    else if(e.button===1){ drag.current={m:'pan',x:e.clientX,y:e.clientY}; e.preventDefault(); }
+    else if(e.button===0){ drag.current={m:'maybe',x:e.clientX,y:e.clientY}; } }
+  function onMoveE(e){ const d=drag.current; const cm=cam.current;
+    if(!d){ if(!readOnly){ hoverRef.current=pick(e); draw(); } return; }
+    if(d.m==='orbit'){ cm.yaw+=(e.clientX-d.x)*0.01; cm.pitch=Math.max(0.1,Math.min(1.52,cm.pitch+(e.clientY-d.y)*0.01)); d.x=e.clientX; d.y=e.clientY; draw(); return; }
+    if(d.m==='maybe' && (Math.abs(e.clientX-d.x)+Math.abs(e.clientY-d.y))>4) d.m='pan';
+    if(d.m==='pan'){ cm.panX+=e.clientX-d.x; cm.panY+=e.clientY-d.y; d.x=e.clientX; d.y=e.clientY; draw(); } }
+  function onUp(e){ const d=drag.current; drag.current=null; if(d&&d.m==='maybe'&&!readOnly){ const cc=pick(e); if(cc) onPaint(cc[0],cc[1],brush); } }
+  function onLeave(){ drag.current=null; if(!readOnly){ hoverRef.current=null; draw(); } }
+  function onDrop(e){ if(readOnly) return; e.preventDefault(); const ch=e.dataTransfer.getData('text/plain'); const cc=pick(e); if(cc&&ch) onPaint(cc[0],cc[1],ch); }
+  return <div ref={wrapRef} style={{width:'100%',touchAction:'none'}}>
+    <canvas ref={ref} className="scene" width={vw} height={VH} style={{cursor:readOnly?'grab':'crosshair'}}
+      onWheel={onWheel} onMouseDown={onDown} onMouseMove={onMoveE} onMouseUp={onUp} onMouseLeave={onLeave}
+      onContextMenu={e=>e.preventDefault()} onDragOver={e=>!readOnly&&e.preventDefault()} onDrop={onDrop}/></div>;
+}
+
+/* ===== 俯瞰分層圖 ===== */
+function cellLabel(ch){ if(ch==='.') return ''; if('12345'.includes(ch)) return ch; return ch; }
+function TopDown({cells, layerTiles}){
+  const rows=cells.length, cols=cells[0].length;
+  const head=[<div key="corner" className="tdc axis"></div>];
+  for(let c=0;c<cols;c++) head.push(<div key={'h'+c} className={'tdc axis'+(((c+1)%5===0)?' axis5':'')}>{c+1}</div>);
+  const body=[];
+  for(let r=0;r<rows;r++){
+    body.push(<div key={'r'+r} className={'tdc axis'+(((r+1)%5===0)?' axis5':'')}>{r+1}</div>);
+    for(let c=0;c<cols;c++){ const ch=cells[r][c]; const t=TILE[ch]||TILE['.'];
+      const inLayer=!layerTiles || layerTiles.includes(ch);
+      const band=((r+1)%5===0)||((c+1)%5===0);
+      let cls='tdc'; if(!inLayer) cls+=' dim'; else if(REF_TILES.has(ch)) cls+=' ref'; else if(band) cls+=' band';
+      let bg = inLayer? (ch==='.'?'#243247':t.c[0]) : undefined;
+      let fg = (ch==='~'||ch==='S'||ch==='#'||ch==='W'||ch==='N')?'#eaf2ff':'#0a0f1a';
+      const cropDot = (inLayer && t.crop)? <span style={{color:CROP_COL[t.crop][0]}}>{t.crop}</span> : null;
+      body.push(<div key={r+'-'+c} className={cls} style={inLayer?{background:bg,color:fg}:null}
+        title={`(${r+1},${c+1}) ${t.name}`}>{inLayer? (cropDot|| (ch==='.'? '' : cellLabel(ch))) : ''}</div>);
+    }
+  }
+  return <div className="tdwrap"><div className="tdgrid"
+    style={{gridTemplateColumns:`22px repeat(${cols},26px)`}}>{head}{body}</div></div>;
+}
+
+function countTiles(cells, tiles){ const m={}; let tot=0;
+  for(const row of cells) for(const ch of row) if(tiles.includes(ch)){ m[ch]=(m[ch]||0)+1; tot++; } return {m,tot}; }
+
+function LayeredView({grid}){
+  const cells=useMemo(()=>parseGrid(grid),[grid]);
+  const present=LAYERS.filter(L=>countTiles(cells,L.tiles).tot>0);
+  const [sel,setSel]=useState('all');
+  const layer = sel==='all'? null : LAYERS.find(L=>L.key===sel);
+  const layerTiles = layer? layer.tiles : null;
+  const cnt = layer? countTiles(cells,layer.tiles) : null;
+  const rows=cells.length, cols=cells[0].length;
+  return <div>
+    <div className="layerbtns">
+      <span className={'lbtn '+(sel==='all'?'on':'')} onClick={()=>setSel('all')}>全部</span>
+      {present.map(L=><span key={L.key} className={'lbtn '+(sel===L.key?'on':'')} onClick={()=>setSel(L.key)}>
+        {L.name} ({countTiles(cells,L.tiles).tot})</span>)}
+    </div>
+    {layer && <div>
+      <div className="big" style={{margin:'2px 0 6px'}}>🔧 {layer.desc}　<span className="muted">尺寸 {rows}列×{cols}行</span></div>
+      <div className="matlist">{Object.keys(cnt.m).map(ch=>
+        <div key={ch} className="mi"><div><b>{BLOCKS[ch].official}</b> <span className="cnt">×{cnt.m[ch]}</span></div>
+          {BLOCKS[ch].alts.length>0 && <div className="sub">可替代：{BLOCKS[ch].alts.join('、')}</div>}
+          {BLOCKS[ch].note && <div className="sub">· {BLOCKS[ch].note}</div>}</div>)}</div>
+    </div>}
+    {!layer && <div className="hint">點上面的分層，只看該層要放的方格（其他格變暗），照座標逐格放就不會錯。白框=對位參考物。每 5 格有黃色格線好數。</div>}
+    <TopDown cells={cells} layerTiles={layerTiles}/>
+  </div>;
+}
+
+function Pool({brush,setBrush}){
+  const ref=useRef(null);
+  useEffect(()=>{ const root=ref.current; if(!root) return;
+    root.querySelectorAll('canvas[data-ch]').forEach(c=>{ const ch=c.getAttribute('data-ch'); const sc=spriteCanvas(ch,48);
+      const cx=c.getContext('2d'); c.width=sc.width; c.height=sc.height; c.style.width='48px'; c.style.height='48px'; cx.drawImage(sc,0,0); }); },[]);
+  return <div className="pool" ref={ref}>
+    {PALETTE_ORDER.map(ch=><div key={ch} className={'poolitem '+(brush===ch?'on':'')} onClick={()=>setBrush(ch)}
+       title={BLOCKS[ch].official} draggable onDragStart={e=>e.dataTransfer.setData('text/plain',ch)}><canvas data-ch={ch}></canvas><div>{TILE[ch].name}</div></div>)}
+  </div>;
+}
+
+const M=v=>v==null?'–':v;
+function MetricCard({label,val,tone}){ return <div className={'m '+(tone||'')}><b>{M(val)}</b><small>{label}</small></div>; }
+
+/* ===== 模擬器分頁 ===== */
+function Simulator(){
+  const [designs,setDesigns]=useState([]); const [sel,setSel]=useState('');
+  const [cells,setCells]=useState([['.']]); const [brush,setBrush]=useState('R');
+  const [P,setP]=useState({flow_reach:25,rock_r:4,rock_per_tick:10,sprink_r:5,grow_per_day:2});
+  const [gateOpen,setGateOpen]=useState(true);
+  const [data,setData]=useState(null); const [mode,setMode]=useState('cover');
+  const [sim,setSim]=useState(null); const [cycles,setCycles]=useState(30);
+  const [busy,setBusy]=useState(false); const [err,setErr]=useState(''); const tmr=useRef(null);
+  const [view,setView]=useState('iso');
+  useEffect(()=>{ fetch('/api/designs').then(r=>r.json()).then(d=>{ setDesigns(d.designs);
+    if(d.designs[0]){ setSel(d.designs[0].name); setCells(parseGrid(d.designs[0].grid)); } }).catch(e=>setErr('無法連到後端：'+e.message)); },[]);
+  const gridStr=useMemo(()=>serialize(cells),[cells]);
+  useEffect(()=>{ if(tmr.current) clearTimeout(tmr.current); tmr.current=setTimeout(()=>analyze(gridStr),250); return ()=>clearTimeout(tmr.current); },[gridStr,P,gateOpen]);
+  function pick(name){ const d=designs.find(x=>x.name===name); if(d){ setSel(name); setCells(parseGrid(d.grid)); setSim(null); } }
+  function paint(r,c,ch){ setCells(prev=>{ const n=prev.map(row=>row.slice()); n[r][c]=ch; return n; }); }
+  async function analyze(gs){ setErr(''); try{ const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({grid:gs,crop:1,gate_open:gateOpen,params:P})}); if(!r.ok) throw new Error(await r.text()); setData(await r.json()); }catch(e){ setErr(e.message); } }
+  async function simulate(){ setBusy(true); setErr(''); try{ const r=await fetch('/api/simulate',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({grid:gridStr,crop:1,cycles:Number(cycles),params:P})}); if(!r.ok) throw new Error(await r.text()); setSim(await r.json()); }catch(e){ setErr(e.message); } finally{ setBusy(false); } }
+  const setp=k=>e=>setP({...P,[k]:Number(e.target.value)}); const mm=data&&data.metrics; const overlays=data&&data.overlays;
+  return <div className="wrap">
+    <div className="card">
+      <h2>設計 Design</h2>
+      <select value={sel} onChange={e=>pick(e.target.value)}>{designs.map(d=><option key={d.name} value={d.name}>{d.name} · {d.fields}田 · 理想{d.ideal_sec??'?'}s</option>)}</select>
+      <h2 style={{marginTop:14}}>參數 Params</h2>
+      <label className="row"><span>水流到達</span><input type="number" value={P.flow_reach} onChange={setp('flow_reach')}/></label>
+      <label className="row"><span>岩石半徑</span><input type="number" value={P.rock_r} onChange={setp('rock_r')}/></label>
+      <label className="row"><span>岩/tick</span><input type="number" value={P.rock_per_tick} onChange={setp('rock_per_tick')}/></label>
+      <label className="row"><span>灑水器半徑</span><input type="number" value={P.sprink_r} onChange={setp('sprink_r')}/></label>
+      <label className="row"><span>生長/日</span><input type="number" value={P.grow_per_day} onChange={setp('grow_per_day')}/></label>
+      <label className="row"><span>水門開</span><input type="checkbox" checked={gateOpen} onChange={e=>setGateOpen(e.target.checked)} style={{width:'auto'}}/></label>
+      <h2 style={{marginTop:14}}>格子字串</h2>
+      <textarea value={gridStr} onChange={e=>setCells(parseGrid(e.target.value))} style={{height:120,fontFamily:'monospace',fontSize:12,color:'#9fe'}}/>
+    </div>
+    <div className="card">
+      <div className="ctrlrow">
+        <span className={'pill '+(view==='iso'?'on':'')} onClick={()=>setView('iso')}>等距編輯</span>
+        <span className={'pill '+(view==='top'?'on':'')} onClick={()=>setView('top')}>俯瞰分層(重建用)</span>
+        {view==='iso' && <span className="muted">🖱 滾輪＝縮放　·　左鍵拖曳＝平移／點一下＝放置方塊　·　右鍵拖曳＝自由旋轉(左右轉360°＋上下俯仰)</span>}
+      </div>
+      {view==='iso' ? <>
+        <div className="pills">{[['none','無疊圖'],['cover','乾燥覆蓋'],['watered','澆水保護'],['reached','水流到達'],['suppressed','灑水器壓制']]
+          .map(([k,t])=><span key={k} className={'pill '+(mode===k?'on':'')} onClick={()=>setMode(k)}>{t}</span>)}</div>
+        <div className="canvaswrap" style={{marginTop:10,maxHeight:560}}>
+          <Scene cells={cells} overlays={overlays} mode={mode} brush={brush} onPaint={paint} viewH={520}/></div>
+        <h2 style={{marginTop:12}}>方塊 Pool　（點選當筆刷，或拖到上方設計圖）</h2>
+        <Pool brush={brush} setBrush={setBrush}/>
+        <div className="hint">目前筆刷：<b>{TILE[brush].name}</b>　·　編輯後會自動重新分析。</div>
+      </> : <>
+        <h2>俯瞰分層圖（照座標逐格放，重建不出錯）</h2>
+        <LayeredView grid={gridStr}/>
+      </>}
+      {err && <div className="err" style={{marginTop:8}}>⚠ {err}</div>}
+    </div>
+    <div className="card">
+      <h2>分析結果 Metrics</h2>
+      {!mm ? <div className="muted">分析中…</div> :
+      <div className="metrics">
+        <MetricCard label="菜田數" val={mm.fields}/><MetricCard label="可產出格" val={mm.product} tone="ok"/>
+        <MetricCard label="死格(澆不到)" val={mm.dead} tone={mm.dead>0?'warn':''}/><MetricCard label="不會枯(無收)" val={mm.noharv} tone={mm.noharv>0?'warn':''}/>
+        <MetricCard label="可收集格" val={mm.collectable}/><MetricCard label="活躍岩石" val={mm.active_rocks}/>
+        <MetricCard label="乾燥/5s" val={mm.dry_rate}/><MetricCard label="理想全枯(s)" val={mm.ideal_sec}/>
+        <MetricCard label="到達水格" val={mm.reach_count}/><MetricCard label="孤立水格" val={mm.unreach_water} tone={mm.unreach_water>0?'warn':''}/>
+      </div>}
+      <h2 style={{marginTop:16}}>動態模擬 Simulate</h2>
+      <label className="row"><span>收成循環數</span><input type="number" value={cycles} onChange={e=>setCycles(e.target.value)}/></label>
+      <button className="ghost" onClick={simulate} disabled={busy}>{busy?'…':'▶ 跑模擬'}</button>
+      {sim && <div><div className="metrics" style={{marginTop:10}}>
+        <MetricCard label="總收穫" val={sim.summary.yield_total} tone="ok"/><MetricCard label="每循環" val={sim.summary.yield_per_cycle}/>
+        <MetricCard label="平均枯萎(s)" val={sim.summary.dry_sec_avg}/><MetricCard label="枯萎p90(s)" val={sim.summary.dry_sec_p90}/></div>
+        <table className="cyc"><thead><tr><th>#</th><th>生長日</th><th>枯萎s</th><th>收穫</th></tr></thead>
+          <tbody>{sim.cycles.slice(0,10).map((c,i)=><tr key={i}><td>{i+1}</td><td>{c.grow_days}</td><td>{c.dry_sec}</td><td>{c.yield_}</td></tr>)}</tbody></table></div>}
+    </div>
+  </div>;
+}
+
+/* ===== 參數實驗分頁 ===== */
+function ExpBlueprint({grid}){ const [v,setV]=useState('top');
+  return <div>
+    <div className="layerbtns">
+      <span className={'lbtn '+(v==='top'?'on':'')} onClick={()=>setV('top')}>俯瞰分層(好數)</span>
+      <span className={'lbtn '+(v==='iso'?'on':'')} onClick={()=>setV('iso')}>等距立體</span>
+    </div>
+    {v==='top'? <LayeredView grid={grid}/> :
+      <div className="canvaswrap" style={{maxHeight:320}}><Scene cells={parseGrid(grid)} overlays={null} mode="none" readOnly viewH={300}/></div>}
+  </div>; }
+
+function ExpCard({e,onChanged}){
+  const [fb,setFb]=useState(e.feedback||''); const [saving,setSaving]=useState(''); const fileRef=useRef(null);
+  async function saveFb(){ setSaving('…'); await fetch(`/api/experiments/${e.id}/feedback`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:fb})}); setSaving('已存 ✓'); setTimeout(()=>setSaving(''),1500); onChanged&&onChanged(); }
+  async function upload(){ const f=fileRef.current.files[0]; if(!f) return; setSaving('上傳中…'); const fd=new FormData(); fd.append('file',f);
+    const r=await fetch(`/api/experiments/${e.id}/upload`,{method:'POST',body:fd}); if(r.ok){ setSaving('上傳完成 ✓'); setTimeout(()=>setSaving(''),1500); onChanged&&onChanged(); } else setSaving('上傳失敗'); }
+  return <div className="expcard">
+    <div className="hd"><span className="eid">{e.id}</span><span className="chip">{e.themeLabel}</span>
+      <b style={{fontSize:14}}>{e.title}</b><span className={'chip conf-'+e.confidence}>信心:{e.confidence}</span>
+      <span className="chip">量測:{e.measures}</span>{e.done && <span className="chip done">已回饋 ✓</span>}</div>
+    <div className="big" style={{marginTop:6}}>🎯 {e.purpose}</div>
+    <div className="exp2">
+      <div>
+        <div className="sect"><h4>假設 / 預測</h4><div className="big">{e.hypothesis}　<span className="muted">(文獻:{e.lit})</span></div></div>
+        <div className="sect"><h4>素材表</h4><ul>{e.materials.map((m,i)=><li key={i}>{m}</li>)}</ul></div>
+        <div className="sect"><h4>操作步驟</h4><ol>{e.steps.map((s,i)=><li key={i}>{s}</li>)}</ol></div>
+        <div className="sect"><h4>預期時長 / 效果</h4><div className="big">⏱ {e.duration}　·　{e.expected}</div></div>
+        <div className="sect"><h4>錄影 / 回饋重點</h4><div className="big muted">{e.record}{e.depends?`　(先做 ${e.depends})`:''}</div></div>
+      </div>
+      <div>
+        <div className="sect"><h4>設計圖藍圖（分層俯瞰＋座標）</h4>{e.grid? <ExpBlueprint grid={e.grid}/> : <div className="muted">（此實驗不需特定建築；照步驟操作即可）</div>}</div>
+        {!window.__STATIC_MODE && <div className="sect"><h4>📹 上傳錄影</h4>
+          <input type="file" ref={fileRef} accept="video/*,image/*"/>
+          <button className="small ghost" style={{marginTop:6}} onClick={upload}>上傳</button><span className="muted" style={{marginLeft:8}}>{saving}</span>
+          {e.uploads&&e.uploads.length>0 && <div className="ulist" style={{marginTop:4}}>{e.uploads.map(u=><a key={u} href={`/uploads/${e.id}/${u}`} target="_blank">📎 {u}</a>)}</div>}
+          <div className="hint">檔案存到 <code>experiments/{e.id}/</code>；在對話跟我說「{e.id} 上傳好了」，我會抽格分析。</div></div>}
+        {!window.__STATIC_MODE && <div className="sect feedbk"><h4>📝 文字回饋（現象 / 與假設不符 / 其他）</h4>
+          <textarea value={fb} onChange={ev=>setFb(ev.target.value)} placeholder="描述你看到的現象、跟假設不同的地方…"/>
+          <button className="small" style={{marginTop:6}} onClick={saveFb}>儲存回饋</button><span className="muted" style={{marginLeft:8}}>{saving}</span></div>}
+        {e.analysis_saved && <div className="sect"><h4>🤖 Claude 分析</h4><div className="analysisbox">{e.analysis_saved}</div></div>}
+      </div>
+    </div>
+  </div>;
+}
+
+function Experiments(){
+  const [data,setData]=useState(null); const [params,setParams]=useState([]); const [err,setErr]=useState('');
+  const load=useCallback(()=>{ fetch('/api/experiments').then(r=>r.json()).then(setData).catch(e=>setErr(e.message));
+    fetch('/api/params').then(r=>r.json()).then(d=>setParams(d.params)).catch(()=>{}); },[]);
+  useEffect(()=>{ load(); },[load]);
+  if(err) return <div className="wrap"><div className="card err">⚠ {err}</div></div>;
+  if(!data) return <div className="wrap"><div className="card muted">載入中…</div></div>;
+  const themes=data.themes; const exps=data.experiments.map(e=>({...e,themeLabel:themes[e.theme]||e.theme}));
+  const byTheme={}; exps.forEach(e=>{ (byTheme[e.theme]=byTheme[e.theme]||[]).push(e); });
+  const doneN=exps.filter(e=>e.done).length;
+  return <div style={{padding:12}}>
+    <div className="card" style={{marginBottom:12}}>
+      <h2>不確定參數登記表　（{params.length} 項；信心越低越該先量）</h2>
+      <table className="ps"><thead><tr><th>參數</th><th>目前模型值</th><th>文獻 / 來源</th><th>信心</th><th>實驗</th></tr></thead>
+        <tbody>{params.map(p=><tr key={p.key}><td>{p.name}</td><td>{String(p.model)}</td><td className="muted">{p.lit}</td>
+          <td className={'conf-'+p.conf}>{p.conf}</td><td><b>{p.exp}</b></td></tr>)}</tbody></table>
+      <div className="hint">進度：{doneN}/{exps.length} 組已回饋。先做 ★ 與信心 vlow/low 的，再組合。</div>
+    </div>
+    <div className="explist">
+      {Object.keys(themes).filter(t=>byTheme[t]).map(t=><div key={t}>
+        <h2 style={{color:'#cfe',margin:'6px 2px'}}>{themes[t]}</h2>
+        <div className="explist">{byTheme[t].map(e=><ExpCard key={e.id} e={e} onChanged={load}/>)}</div></div>)}
+    </div>
+  </div>;
+}
+
+function BlkSprite({ch}){ const r=useRef(null);
+  useEffect(()=>{ const c=r.current; if(!c) return; const sc=spriteCanvas(ch,40);
+    c.width=sc.width; c.height=sc.height; c.style.width='40px'; c.style.height='40px'; c.getContext('2d').drawImage(sc,0,0); },[ch]);
+  return <canvas ref={r} style={{imageRendering:'pixelated'}}/>; }
+
+function BlockTable(){
+  const order=['.','#','W','F','~','S','R','K','N','G','M','H','B','U','D','C','T','1','2','3','4','5'];
+  return <div style={{padding:12}}>
+    <div className="card">
+      <h2>方塊對照表　（代號 → Pokopia 實際方塊 ＋ 可替代，不用猜）</h2>
+      <table className="ps"><thead><tr><th>預覽</th><th>代號</th><th>正式方塊</th><th>可替代方塊</th><th>備註</th></tr></thead>
+      <tbody>{order.map(ch=><tr key={ch}>
+        <td><BlkSprite ch={ch}/></td>
+        <td><b style={{fontSize:15}}>{ch==='.'?'·':ch}</b>　{TILE[ch].name}</td>
+        <td style={{fontWeight:600}}>{BLOCKS[ch].official}</td>
+        <td className="muted">{BLOCKS[ch].alts.join('、')||'—'}</td>
+        <td className="muted">{BLOCKS[ch].note}</td></tr>)}</tbody></table>
+      <div className="hint">名稱來源：Serebii / Bulbapedia（英文在地化；日文名多數站點 403 未能取得）。
+        「牆」是功能性的——任何牆或實心方塊都能當邊界。
+        ⚠ 收集網（M）在遊戲資料中未找到確定對應物，列為待實驗（F4/F5）確認；在那之前相關自動收集設計請當作假設。</div>
+    </div></div>;
+}
+
+function Collection(){
+  const [d,setD]=useState(null); const [err,setErr]=useState('');
+  const [calc,setCalc]=useState({n_pokemon:10,tier:'Nice 不錯',base_drop_per_day:3}); const [res,setRes]=useState(null);
+  useEffect(()=>{ fetch('/api/collection').then(r=>r.json()).then(setD).catch(e=>setErr(e.message)); },[]);
+  async function run(){ const r=await fetch('/api/collection/throughput',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({n_pokemon:Number(calc.n_pokemon),tier:calc.tier,base_drop_per_day:Number(calc.base_drop_per_day)})}); setRes(await r.json()); }
+  if(err) return <div className="wrap"><div className="card err">⚠ {err}</div></div>;
+  if(!d) return <div className="wrap"><div className="card muted">載入中…</div></div>;
+  const c=d.comfort;
+  return <div style={{padding:12,display:'grid',gridTemplateColumns:'1fr 1fr',gap:12,alignItems:'start'}}>
+    <div className="card" style={{gridColumn:'1 / -1'}}>
+      <h2>收集效率規劃策略（怎麼放最有效率）</h2>
+      <ol style={{fontSize:13,lineHeight:1.7,margin:'2px 0',paddingLeft:20}}>{d.strategy.map((s,i)=><li key={i}>{s}</li>)}</ol>
+    </div>
+    <div className="card" style={{gridColumn:'1 / -1'}}>
+      <h2>🧱 收集藍圖（各素材分開，第一版）</h2>
+      {d.collector && <div className="big" style={{marginBottom:8}}>🤝 {d.collector.how}<span className="muted">　{d.collector.note}　（{d.collector.range_unknown}）</span></div>}
+      <div className="explist">
+        {(d.blueprints||[]).map(b=><div key={b.id} className="expcard">
+          <div className="hd"><span className="eid">{b.id}</span><span className="chip">{b.kind}</span>
+            <b style={{fontSize:14}}>{b.mat}</b></div>
+          <div className="exp2">
+            <div>
+              <div className="sect"><h4>🏠 棲地配方（怎麼蓋）</h4><div className="big" style={{color:'#bfe08a'}}>{b.env}</div></div>
+              <div className="sect"><h4>掉落／來源寶可夢</h4><div className="big">{b.droppers}</div></div>
+              <div className="sect"><h4>收集／加工</h4><div className="big">{b.worker}　·　{b.box}</div></div>
+              <div className="sect"><h4>家具</h4><div className="big">{b.furniture}</div></div>
+              <div className="sect"><h4>說明</h4><div className="big muted">{b.notes}</div></div>
+            </div>
+            <div><div className="sect"><h4>分層俯瞰重建圖（點分層只看該層）</h4><LayeredView grid={b.grid}/></div></div>
+          </div>
+        </div>)}
+      </div>
+    </div>
+    {d.pokemon && <div className="card" style={{gridColumn:'1 / -1'}}>
+      <h2>📋 實際寶可夢清單（專長 / 理想環境）</h2>
+      <div className="muted" style={{marginBottom:8}}>{d.pokemon.note}</div>
+      {d.pokemon.specialties.map(s=><div key={s.key} className="sect">
+        <h4>{s.key}　<span className="muted" style={{fontWeight:400}}>{s.role}（約 {s.count} 隻）</span></h4>
+        <div style={{lineHeight:2}}>{s.mons.map((m,i)=><span key={i} className="chip" style={{margin:'2px 3px',display:'inline-block'}}>{m}</span>)}</div>
+        {s.extra && <div className="muted" style={{marginTop:3}}>{s.extra}</div>}
+      </div>)}
+      <div className="sect"><h4>單一寶可夢專長</h4>
+        <div style={{lineHeight:2}}>{d.pokemon.single.map((m,i)=><span key={i} className="chip" style={{margin:'2px 3px',display:'inline-block'}}>{m}</span>)}</div></div>
+      <div className="sect"><h4>理想環境（官方只給總數＋樣本）</h4>
+        <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
+          <thead><tr style={{textAlign:'left',color:'#8ab'}}><th style={{padding:'4px 6px'}}>環境</th><th>數量</th><th>樣本寶可夢</th></tr></thead>
+          <tbody>{d.pokemon.environments.map(e=><tr key={e.env} style={{borderTop:'1px solid #243'}}><td style={{padding:'4px 6px'}}><b>{e.env}</b></td><td>{e.count}</td><td>{e.samples.join('、')}</td></tr>)}</tbody>
+        </table>
+        <div className="muted" style={{marginTop:4}}>{d.pokemon.env_note}</div></div>
+    </div>}
+    {d.habitats && <div className="card" style={{gridColumn:'1 / -1'}}>
+      <h2>🏠 棲地真實蓋法（具名棲地配方）</h2>
+      <div className="big" style={{marginBottom:6}}>{d.habitats.mechanic}</div>
+      <div style={{marginBottom:8,color:'#f0b84a'}}>{d.habitats.note}</div>
+      <div className="sect"><h4>可用區域</h4><div>{d.habitats.regions.map((r,i)=><span key={i} className="chip" style={{margin:'2px 3px',display:'inline-block'}}>{r}</span>)}</div></div>
+      <div className="sect"><h4>棲地配方範例（材料 → 吸引的寶可夢）</h4>
+        <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
+          <thead><tr style={{textAlign:'left',color:'#8ab'}}><th style={{padding:'4px 6px'}}>棲地</th><th>材料配方</th><th>吸引寶可夢</th></tr></thead>
+          <tbody>{d.habitats.recipes.map((r,i)=><tr key={i} style={{borderTop:'1px solid #243'}}><td style={{padding:'4px 6px'}}><b>{r.name}</b></td><td>{r.need}</td><td>{r.attracts}</td></tr>)}</tbody>
+        </table></div>
+      <div className="exp2">
+        <div className="sect"><h4>家具種類</h4><div>{d.habitats.furniture.map((f,i)=><span key={i} className="chip" style={{margin:'2px 3px',display:'inline-block'}}>{f}</span>)}</div></div>
+        <div className="sect"><h4>環境物材料</h4><div>{d.habitats.env_inputs.map((f,i)=><span key={i} className="chip" style={{margin:'2px 3px',display:'inline-block'}}>{f}</span>)}</div></div>
+      </div>
+      <div className="muted" style={{marginTop:6}}>{d.habitats.src}</div>
+    </div>}
+    <div className="card">
+      <h2>六種「理想環境」＝分組依據（每隻只有一種）</h2>
+      <table className="ps"><thead><tr><th>環境</th><th>偏好隻數</th><th>怎麼蓋</th></tr></thead>
+        <tbody>{d.environments.map(e=><tr key={e.key}><td><b>{e.zh}</b></td><td>{e.n}</td><td className="muted">{e.how}</td></tr>)}</tbody></table>
+      <div className="hint">把同一環境的寶可夢放同一區，一套環境＋共用家具就能同時餵飽多隻舒適度。</div>
+    </div>
+    <div className="card">
+      <h2>⚙️ 收集效率規劃器（佔位模型，待 F6/F9 校正）</h2>
+      <label className="row"><span>寶可夢數量</span><input type="number" value={calc.n_pokemon} onChange={e=>setCalc({...calc,n_pokemon:e.target.value})}/></label>
+      <label className="row"><span>舒適度級別</span>
+        <select style={{width:140}} value={calc.tier} onChange={e=>setCalc({...calc,tier:e.target.value})}>
+          {c.tiers.map(t=><option key={t} value={t}>{t}</option>)}</select></label>
+      <label className="row"><span>每隻每日基礎掉落</span><input type="number" value={calc.base_drop_per_day} onChange={e=>setCalc({...calc,base_drop_per_day:e.target.value})}/></label>
+      <button onClick={run}>▶ 估算日產量</button>
+      {res && <div className="metrics" style={{marginTop:10}}>
+        <MetricCard label="估計日產量" val={res.est_per_day} tone="ok"/>
+        <MetricCard label="舒適倍率(猜)" val={res.mult}/></div>}
+      <div className="hint">公式：日產量 ≈ 隻數 × 每隻基礎掉落 × 舒適倍率。倍率與基礎掉落是待實驗校正的猜測值。</div>
+    </div>
+    <div className="card">
+      <h2>掉落物對照表（棲地周圍）</h2>
+      <table className="ps"><thead><tr><th>素材</th><th>來源寶可夢</th><th>方式</th></tr></thead>
+        <tbody>{d.drops.map((x,i)=><tr key={i}><td><b>{x.mat}</b></td><td className="muted">{x.by}</td><td>{x.kind}</td></tr>)}</tbody></table>
+    </div>
+    <div className="card">
+      <h2>加工鏈（素材 → 專長寶可夢 → 成品）</h2>
+      <table className="ps"><thead><tr><th>輸入</th><th>專長</th><th>產出</th></tr></thead>
+        <tbody>{d.process.map((x,i)=><tr key={i}><td>{x.inp}</td><td><b>{x.job}</b></td><td>{x.out}</td></tr>)}</tbody></table>
+      <div className="hint" style={{marginTop:6}}>專長一覽：{d.specialties.join('、')}</div>
+    </div>
+    <div className="card">
+      <h2>舒適度（Comfy Level）與家具</h2>
+      <div className="big">級別(低→高)：{c.tiers.join(' → ')}</div>
+      <div className="big" style={{marginTop:4}}>📈 {c.effect}</div>
+      <h4 style={{margin:'8px 0 2px',color:'var(--muted)',fontSize:12}}>提升方式</h4>
+      <ul style={{fontSize:13,lineHeight:1.6,margin:0,paddingLeft:18}}>{c.raise_ways.map((s,i)=><li key={i}>{s}</li>)}</ul>
+      <h4 style={{margin:'8px 0 2px',color:'var(--muted)',fontSize:12}}>家具類型／料理口味</h4>
+      <div className="big">家具：{c.furniture_cats.join('、')}</div>
+      <div className="big">口味：{c.flavors.join('、')}</div>
+      <div className="big muted" style={{marginTop:4}}>扣分：{c.lower_ways.join('；')}</div>
+    </div>
+    <div className="card" style={{gridColumn:'1 / -1'}}>
+      <h2>未知參數（要靠實驗校正）</h2>
+      <table className="ps"><thead><tr><th>參數</th><th>說明</th><th>實驗</th></tr></thead>
+        <tbody>{d.unknowns.map(u=><tr key={u.key}><td><b>{u.zh}</b></td><td className="muted">{u.note}</td><td><b>{u.exp}</b></td></tr>)}</tbody></table>
+      <div className="hint">到「🔬 參數實驗」分頁的 F6-F10 去量這些；量到後我會把規劃器與策略改成實機準確值。</div>
+    </div>
+  </div>;
+}
+
+function App(){ const [tab,setTab]=useState('sim');
+  return <div>
+    <div className="top"><h1>🌱 Pokopia 自動化模擬器</h1>
+      <span className="tag">線上展示版 · 計算全在瀏覽器 · 等距像素 voxel</span>
+      <div className="tabs">
+        <div className={'tab '+(tab==='sim'?'on':'')} onClick={()=>setTab('sim')}>🧪 模擬器</div>
+        <div className={'tab '+(tab==='exp'?'on':'')} onClick={()=>setTab('exp')}>🔬 參數實驗</div>
+        <div className={'tab '+(tab==='col'?'on':'')} onClick={()=>setTab('col')}>🐾 寶可夢收集</div>
+        <div className={'tab '+(tab==='blk'?'on':'')} onClick={()=>setTab('blk')}>📖 方塊對照</div></div></div>
+    {tab==='sim'? <Simulator/> : tab==='exp'? <Experiments/> : tab==='col'? <Collection/> : <BlockTable/>}
+  </div>;
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
