@@ -17,6 +17,7 @@
 <script src="./shim.js"></script>
 <script src="./house-data.js"></script>
 <script src="./house.js"></script>
+<script src="./farm3d.js"></script>
 <style>
   :root{ --bg:#0f1420; --panel:#18202f; --line:#2a3650; --fg:#e6ecf5; --muted:#8aa0c0; --accent:#4ea3ff; }
   *{ box-sizing:border-box; }
@@ -93,6 +94,8 @@
   .hp>div{ min-width:0; } .hp .t{ display:flex; align-items:center; justify-content:center; text-align:center; border-radius:3px; font-size:11px; line-height:1.15; font-weight:700; color:#0a0f1a; overflow:hidden; overflow-wrap:anywhere; z-index:1; aspect-ratio:1; }
   .hp .t.est{ border:2px dashed rgba(10,15,26,.6); border-radius:6px; } .hp .z{ outline:2px solid #ffd27a; outline-offset:1px; border-radius:4px; }
   .hp .zl{ align-self:end; font-size:11px; line-height:1.2; color:#ffd27a; white-space:nowrap; }
+  .fb{ display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:12px; padding:12px; align-items:start; } .fb>.simmain{ grid-row:span 4; }
+  .stepbox{ background:#0d1422; border:1px solid var(--line); border-radius:8px; padding:9px 11px; margin:8px 0; font-size:14px; line-height:1.5; min-height:62px; } .stepbox .muted{ margin-top:2px; }
   /* houses */
   .hgrid{ padding:12px; display:grid; grid-template-columns:340px minmax(0,1fr); gap:12px; align-items:start; } .hgrid>*{ min-width:0; }
   .pick{ max-height:230px; overflow:auto; border:1px solid var(--line); border-radius:8px; padding:6px; margin-top:6px; }
@@ -106,6 +109,7 @@
   .plan{ display:grid; grid-template-columns:repeat(10,24px); gap:1px; } .plan div{ height:24px; background:#1b2538; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; color:#06101f; }
   .plan .w{ background:#5b6b86; } .plan .door{ background:#e8a84a; } .plan .f{ background:var(--accent); }
   @media (max-width:900px){
+    .fb{ grid-template-columns:minmax(0,1fr); padding:8px; } .fb>.simmain{ grid-row:auto; }
     .hgrid{ grid-template-columns:minmax(0,1fr); padding:8px; } .hbody{ grid-template-columns:minmax(0,1fr); }
     .top{ padding:8px 12px; gap:8px; } .top h1{ font-size:16px; } .top .tag{ display:none; }
     .tabs{ margin-left:0; width:100%; gap:4px; } .tab{ flex:1; padding:8px 2px; text-align:center; font-size:12px; white-space:nowrap; border-radius:8px; border-bottom:1px solid var(--line); }
@@ -825,6 +829,108 @@ function Houses(){
   </div>;
 }
 
+/* ---------- 🧱 逐塊施工 ---------- */
+const F3=window.Farm3D;
+const V_COL={ground:['#9a6b45','#6d4a2e','#7d5636'],soil:['#4f9a4a','#6d4a2e','#7d5636'],field:['#6b4226','#5a3820','#654025'],stone:['#b9c2cf','#7f8a9a','#98a3b3'],
+  rock:['#e8c65a','#8a5fa8','#a678c4'],gate:['#e9f0f8','#5b86c9','#7ba2dd'],switch:['#63e6ff','#3aa6c0','#4cc4de'],source:['#3aa0e8','#2b7bc4','#338bd6'],water:['#5cc0ff','#2f86cf','#3d9ae0'],dry:['#c9a06a','#8a6a42','#a07c50']};
+const Z_NAME={'0':'地下 1 格','1':'地上第 1 層','2':'地上第 2 層'};
+const V_NAME={rock:'沙沙岩石',soil:'草原的草皮',stone:'石磚',gate:'迷你水門',switch:'貼牆開關',source:'水源',field:'農田土'};
+const posText=s=>s.t==='switch'?'背面正中間':`第 ${s.x+1} 行・第 ${s.y+1} 列`;
+function stepText(s){ const p=posText(s),z=Z_NAME[s.z];
+  return s.act==='dig'?`${p}，把地面往下挖 1 格`:s.act==='turn'?`${p}，把土耕成農田土`:s.act==='seed'?`${p}，播 1 顆種子`:`${p}，${z}，放「${V_NAME[s.t]}」`; }
+
+function Voxel({W,cur,live,peel,viewH}){
+  const ref=useRef(null); const cam=useRef({yaw:2.5,pitch:.62,zoom:1}); const drag=useRef(null); const [,redraw]=useState(0); const [w,setW]=useState(600);
+  useEffect(()=>{ const el=ref.current.parentElement; const f=()=>setW(el.clientWidth); f(); const o=new ResizeObserver(f); o.observe(el); return ()=>o.disconnect(); },[]);
+  useEffect(()=>{ const cv=ref.current, dpr=window.devicePixelRatio||1; cv.width=w*dpr; cv.height=viewH*dpr; const g=cv.getContext('2d'); g.scale(dpr,dpr); g.clearRect(0,0,w,viewH);
+    const {yaw,pitch,zoom}=cam.current, ca=Math.cos(yaw),sa=Math.sin(yaw),cp=Math.cos(pitch),spp=Math.sin(pitch), S=Math.min(w/19,viewH/13)*zoom;
+    const P=(x,y,z)=>{ const a=x-3.5,b=y-6.5,rx=a*ca-b*sa,ry=a*sa+b*ca; return [w/2+rx*S, viewH/2+(ry*spp-(z-.8)*cp)*S, ry*cp+z*spp]; };
+    const C=[]; const solid=(x,y,z)=>{ const t=F3.at(W,x,y,z); return t&&t!=='gate'&&t!=='switch'&&t!=='rock'&&t!=='source'?t:null; };
+    const box=(x,y,z,col,k,o={})=>C.push({x,y,z,col,k,i:o.i||0,h:o.h==null?1:o.h,a:o.a||1,d:P(x+.5,y+.5,z+.5+(o.lift||0))[2],lift:o.lift||0,cull:o.cull});
+    for(let x=-2;x<F3.X+2;x++) for(let y=-2;y<F3.Y+2;y++) for(let z=-1;z<=0;z++) if(F3.at(W,x,y,z)==='ground'&&!(z===-1&&solid(x,y,0))) box(x,y,z,V_COL.ground,'ground',{cull:1,a:peel?.35:1});
+    for(const k in W.b){ const [x,y,z]=F3.un(k), t=W.b[k]; if(t==='ground') continue;
+      if(t==='rock') box(x,y,z,V_COL.rock,t,{i:.14,h:.8}); else if(t==='switch') box(x,y,z,V_COL.switch,t,{i:.3,h:.5,lift:.2});
+      else if(t==='source') box(x,y,z,V_COL.source,t,{h:.75,a:.85}); else if(t==='gate') box(x,y,z,live&&!live.open?['#e9f0f8','#33507e','#3f619a']:V_COL.gate,t,{i:.06});
+      else box(x,y,z,t==='field'&&live&&live.dry[k]?V_COL.dry:V_COL[t],t,{cull:1,a:peel&&(t==='soil'||t==='field')?.28:1}); }
+    if(live) for(const k in live.water){ const [x,y,z]=F3.un(k); if(!W.b[k]) box(x,y,z,V_COL.water,'water',{h:.6,a:.8}); }
+    for(const k in W.crop){ const [x,y,z]=F3.un(k); const dead=live&&live.dry[k]; if(peel) continue; const st=live?live.stage:0;
+      box(x,y,z+1,dead?['#b89a62','#8f7646','#9f8450']:st?['#8fdc62','#4b9a38','#5db048']:['#b9e88a','#7ab552','#8cc763'],'crop',{i:dead?.34:st?.24:.38,h:dead?.3:st?.75:.25});
+      if(st&&!dead) box(x,y,z+1,['#ff6b57','#c93f30','#e05040'],'fruit',{i:.38,h:.24,lift:.7});
+      if(live&&live.fruit[k]) box(x,y,z+1,['#ff6b57','#c93f30','#e05040'],'fruit',{i:.36,h:.26,lift:.3}); }
+    C.sort((a,b)=>a.d-b.d);
+    const sides=[[1,0],[-1,0],[0,1],[0,-1]].filter(n=>n[0]*sa+n[1]*ca>0.001);
+    const poly=(pts,f,a)=>{ g.globalAlpha=a; g.fillStyle=f; g.beginPath(); pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])); g.closePath(); g.fill(); g.strokeStyle='rgba(10,15,26,.35)'; g.lineWidth=.7; g.stroke(); };
+    for(const c of C){ const x0=c.x+c.i,x1=c.x+1-c.i,y0=c.y+c.i,y1=c.y+1-c.i,z0=c.z+c.lift,z1=z0+c.h;
+      sides.forEach(n=>{ if(c.cull&&!peel&&solid(c.x+n[0],c.y+n[1],c.z)) return; const q=n[0]?[[n[0]>0?x1:x0,y0],[n[0]>0?x1:x0,y1]]:[[x0,n[1]>0?y1:y0],[x1,n[1]>0?y1:y0]];
+        poly([P(q[0][0],q[0][1],z0),P(q[1][0],q[1][1],z0),P(q[1][0],q[1][1],z1),P(q[0][0],q[0][1],z1)],c.col[n[0]?1:2],c.a); });
+      if(!(c.cull&&!peel&&solid(c.x,c.y,c.z+1))) poly([P(x0,y0,z1),P(x1,y0,z1),P(x1,y1,z1),P(x0,y1,z1)],c.col[0],c.a); }
+    g.globalAlpha=1;
+    if(cur){ const z=cur.z,e=[[0,0],[1,0],[1,1],[0,1]].map(p=>[cur.x+p[0],cur.y+p[1]]); g.strokeStyle='#ffe14a'; g.lineWidth=2.5; g.beginPath();
+      [z,z+1].forEach(h=>{ e.forEach((p,i)=>{ const q=P(p[0],p[1],h); i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]); }); const q=P(e[0][0],e[0][1],h); g.lineTo(q[0],q[1]); });
+      e.forEach(p=>{ const a=P(p[0],p[1],z),b=P(p[0],p[1],z+1); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); }); g.stroke(); }
+    g.font='bold 12px sans-serif'; g.textAlign='center'; g.fillStyle='#ffe9b0';
+    for(let x=0;x<F3.X;x++){ const q=P(x+.5,F3.Y+2.5,1); g.fillText(x+1,q[0],q[1]); } for(let y=0;y<F3.Y;y++){ const q=P(-2.5,y+.5,1); g.fillText(y+1,q[0],q[1]); }
+  });
+  const down=e=>{ drag.current=[e.clientX,e.clientY]; e.currentTarget.setPointerCapture(e.pointerId); };
+  const move=e=>{ if(!drag.current) return; const dx=e.clientX-drag.current[0],dy=e.clientY-drag.current[1]; drag.current=[e.clientX,e.clientY]; cam.current.yaw-=dx*.01; if(e.pointerType==='mouse') cam.current.pitch=Math.max(.25,Math.min(1.5,cam.current.pitch+dy*.008)); redraw(n=>n+1); };
+  const set=o=>{ Object.assign(cam.current,o); redraw(n=>n+1); };
+  return <div><div className="canvaswrap" style={{overflow:'hidden'}}><canvas ref={ref} className="vox" style={{width:'100%',height:viewH,display:'block',touchAction:'pan-y',cursor:'grab'}} onPointerDown={down} onPointerMove={move} onPointerUp={()=>drag.current=null} onPointerCancel={()=>drag.current=null}></canvas></div>
+    <div className="ctrlrow"><button className="ghost" onClick={()=>set({yaw:2.5,pitch:.62})}>斜看</button><button className="ghost" onClick={()=>set({yaw:0,pitch:1.5})}>正上方</button><button className="ghost" onClick={()=>set({yaw:-.6,pitch:.5})}>從田尾看</button>
+      <button className="ghost" onClick={()=>set({zoom:Math.min(2.2,cam.current.zoom*1.2)})}>＋</button><button className="ghost" onClick={()=>set({zoom:Math.max(.6,cam.current.zoom/1.2)})}>－</button><span className="muted">左右拖曳可旋轉</span></div></div>;
+}
+
+/* 一層的平面圖：格子上的數字是行、列 */
+function SliceMap({W,z,cur}){ const G={ground:'',rock:'岩',soil:'土',field:'田',stone:'石',gate:'門',source:'水',switch:'鈕'};
+  const cells=[<div key="c"></div>]; for(let x=0;x<F3.X;x++) cells.push(<div key={'x'+x} className="tdc axis">{x+1}</div>);
+  for(let y=-1;y<=F3.Y;y++){ cells.push(<div key={'y'+y} className="tdc axis">{y<0?'背':y+1}</div>);
+    for(let x=0;x<F3.X;x++){ const t=F3.at(W,x,y,z), me=cur&&cur.x===x&&cur.y===y&&cur.z===z, dug=W.dug[F3.key(x,y,z)]&&!t;
+      cells.push(<div key={x+'_'+y} className="tdc" style={{background:dug?'#05080f':t?V_COL[t][0]:'#1a2436',color:dug?'#ffb454':'#0a0f1a',outline:me?'3px solid #ffe14a':'none',zIndex:me?1:0}}>{dug?'洞':t?G[t]:''}</div>); } }
+  return <div><div className="muted" style={{marginBottom:4}}>{Z_NAME[z]}（俯視，上方是水池）</div><div className="tdgrid" style={{gridTemplateColumns:`22px repeat(${F3.X},26px)`}}>{cells}</div></div>;
+}
+
+function FarmBuild(){
+  const S=useMemo(()=>F3.steps(),[]); const R=useMemo(()=>F3.check(),[]); const few=useMemo(()=>F3.check({few:true}),[]);
+  const [n,setN]=useState(S.length); const [play,setPlay]=useState(false); const [peel,setPeel]=useState(false); const [live,setLive]=useState(null); const [msg,setMsg]=useState(''); const [run,setRun]=useState(false); const tok=useRef(0);
+  const W=useMemo(()=>F3.world(S,n),[n]); const cur=n>0&&n<S.length?S[n-1]:null;
+  const ph=F3.PHASES.map(p=>({...p,a:S.findIndex(s=>s.p===p.id),c:S.filter(s=>s.p===p.id).length})); const now=ph.find(p=>n>p.a&&n<=p.a+p.c)||ph[0];
+  const go=v=>{ tok.current++; setRun(false); setLive(null); setMsg(''); setN(Math.max(0,Math.min(S.length,v))); };
+  useEffect(()=>()=>{ tok.current++; },[]);
+  useEffect(()=>{ if(!play) return; if(n>=S.length){ setPlay(false); return; } const t=setTimeout(()=>go(n+1),now.id==='till'||now.id==='seed'?60:170); return ()=>clearTimeout(t); },[play,n]);
+  async function cycle(){ const my=++tok.current; setPlay(false); setPeel(false); setN(S.length); setRun(true); const w=F3.world(S,S.length); const wait=ms=>new Promise(r=>setTimeout(r,ms)); const ok=()=>tok.current===my;
+    const L={open:true,water:{},dry:{},fruit:{},stage:0}; const put=m=>{ setLive({...L,dry:{...L.dry},fruit:{...L.fruit}}); setMsg(m); };
+    const pour=async m=>{ const all=F3.flow(w,true), max=Math.max(...Object.values(all)); for(let d=0;d<=max&&ok();d++){ L.water=Object.fromEntries(Object.entries(all).filter(e=>e[1]<=d)); put(m); await wait(110); } };
+    await pour('① 水門打開：水從水池穿過水門，落到田溝，流到溝尾'); if(!ok()) return; await wait(900); if(!ok()) return;
+    L.stage=1; put(`② 每塊田旁邊都有水（${R.wetOpen}/${R.fields}），等作物成熟`); await wait(1800); if(!ok()) return;
+    L.open=false; L.water={}; put('③ 按開關：3 個水門同時關上，田溝的水退掉'); await wait(1500); if(!ok()) return;
+    const maps=F3.dryMap(w), F=F3.fields(w); let t=0; while(ok()&&!F.every(k=>L.dry[k])){ t+=F3.TICK; F3.dryTick(maps,L.dry,{},Math.random); F.forEach(k=>{ if(L.dry[k]) L.fruit[k]=1; }); put(`④ 岩石把土弄乾，作物枯掉、果實掉在田上：${F.filter(k=>L.dry[k]).length}/${R.fields}，遊戲約 ${t} 秒`); await wait(650); }
+    if(!ok()) return; await wait(900); for(const x of [0,2,4,6]) for(let i=0;i<10;i++){ if(!ok()) return; const y=(x/2)%2?12-i:3+i; delete L.fruit[F3.key(x,y,1)]; put('⑤ 你沿著 4 條田走一遍，把果實吸起來（這步要自己動手）'); await wait(70); }
+    await wait(600); if(!ok()) return; L.open=true; L.dry={}; L.stage=0; await pour('⑥ 再按一次開關放水，作物復活，不用重新播種'); if(ok()) setRun(false); }
+  const mats=[['沙沙岩石','20 顆（最少 10 顆也能動）'],['草原的草皮（或其他土）','40 塊'],['石磚（任何實心方塊）','39 塊'],['迷你水門','3 個'],['貼牆開關','1 個'],['美味之水','3 格'],['種子（豆子／番茄／馬鈴薯）','40 顆']];
+  const slices=cur?[cur.z]:[0,1,2];
+  const good=(ok,t)=><div className="mi"><b style={{color:ok?'#5fe39a':'#ff6b6b'}}>{ok?'✓':'✕'}</b> {t}</div>;
+  return <div className="fb">
+    <div className="card simmain"><h2>一鍵枯萎農場：40 格田，{S.length} 步</h2>
+      <Voxel W={W} cur={cur} live={live} peel={peel} viewH={COARSE?360:470}/>
+      <div className="stepbox"><b>{msg||(n===0?'空地，還沒動工':n>=S.length?'完工。按「跑一輪」看它怎麼運作':`第 ${n}/${S.length} 步：${stepText(cur)}`)}</b>{!msg&&n>0&&n<S.length&&<div className="muted">{now.why}</div>}</div>
+      <input type="range" min="0" max={S.length} value={n} onChange={e=>{ setPlay(false); go(+e.target.value); }} style={{width:'100%'}} aria-label="施工進度"/>
+      <div className="ctrlrow"><button className="ghost" onClick={()=>{setPlay(false);go(n-1);}}>◀ 上一塊</button><button onClick={()=>{ if(!play&&n>=S.length) go(0); setPlay(!play); }}>{play?'⏸ 暫停':'▶ 從頭蓋給我看'}</button><button className="ghost" onClick={()=>{setPlay(false);go(n+1);}}>下一塊 ▶</button>
+        <button onClick={cycle} disabled={run}>💧 跑一輪</button><button className="ghost" onClick={()=>setPeel(!peel)}>{peel?'恢復實心':'透視看岩石'}</button></div>
+      <div className="pills">{ph.map((p,i)=><span key={p.id} className={'pill '+(now.id===p.id&&n>0&&n<S.length?'on':'')} onClick={()=>{setPlay(false);go(p.a+1);}}>{i+1}. {p.n} ×{p.c}</span>)}</div>
+    </div>
+    <div className="card"><h2>{cur?'這一層的平面圖':'三層平面圖'}</h2><div style={{display:'flex',flexWrap:'wrap',gap:16}}>{slices.map(z=><SliceMap key={z} W={W} z={z} cur={cur}/>)}</div></div>
+    <div className="card"><h2>材料</h2><div className="matlist">{mats.map(m=><div key={m[0]} className="mi"><b>{m[0]}</b> <span className="cnt">{m[1]}</span></div>)}</div></div>
+    <div className="card"><h2>蓋完後的檢查</h2><div className="matlist">
+      {good(!R.errors.length,`${S.length} 步都放得下去，沒有懸空或重疊`)}{good(R.wetOpen===R.fields,`開水門：${R.wetOpen}/${R.fields} 格田旁邊有水；水溝長 ${R.farthest} 格，在你實測的 23 格以內`)}{good(!R.wetShut,'關水門：田溝裡沒有剩水')}{good(!R.leak,'水沒有流到田外面')}
+      {good(R.covered===R.fields,`岩石碰得到 ${R.covered}/${R.fields} 格田`)}{good(R.gatesHit===R.gates,`一個開關控制得到 ${R.gatesHit}/${R.gates} 個水門`)}</div>
+      <div className="big">全部枯完估計：20 顆岩石約 {R.time.typical} 秒（慢的時候 {R.time.slow} 秒），10 顆約 {few.time.typical} 秒（慢的時候 {few.time.slow} 秒）。要你實測。</div></div>
+    <div className="card"><h2>蓋之前要知道</h2><ul style={{fontSize:13,lineHeight:1.7,margin:0,paddingLeft:18}}>
+      <li><b>果實要自己撿。</b>掉下來的果實會卡在枯掉的作物上，平地放水沖不走；採集寶可夢也不撿農作物。想用水收，上面要再加一層瀑布。</li><li><b>下雨時岩石不會動</b>，等天晴再按。</li><li><b>周圍 4 格左右也會變乾</b>，別蓋在花田或其他菜園旁邊。</li><li><b>想加寬不能只多鋪一條田</b>：一個開關最多管左右各 2 格，再寬要用感應器接力。加長可以，水溝最長 23 格，岩石照樣每隔一格埋。</li></ul>
+      <div className="muted" style={{marginTop:8}}>結構照 <a style={{color:'var(--accent)'}} href="https://all0kay.com/poco-a-pokemon-auto-farm/">all0kay 的施工照片</a>還原，塊數與原文一致；岩石埋法與 <a style={{color:'var(--accent)'}} href="https://gamewith.jp/pocoapokemon/549091">GameWith</a> 相同；乾燥規則來自 <a style={{color:'var(--accent)'}} href="https://kyu49.github.io/Pokopia/harvest/">ぽこポケ学会</a>。施工順序是我改的：先挖洞埋岩石再鋪土，完成後的樣子相同，少挖一次。</div></div>
+  </div>;
+}
+function SimHome(){ const [m,setM]=useState('build'); return <div><div className="seg" style={{padding:'12px 12px 0',margin:0,maxWidth:520}}><span className={'lbtn '+(m==='build'?'on':'')} onClick={()=>setM('build')}>🧱 逐塊施工</span><span className={'lbtn '+(m==='flat'?'on':'')} onClick={()=>setM('flat')}>平面草稿（舊）</span></div>
+  {m==='build'?<FarmBuild/>:<div><div className="card" style={{margin:'12px 12px 0',borderColor:'#8a6a2a'}}><b style={{color:'#ffb454'}}>這裡的 ①–⑪ 先別照著蓋。</b><div className="big">它們只有一層平面，把岩石畫在田格上，還用了遊戲裡不存在的收集網，產量數字也不能當真。能蓋的版本請看「逐塊施工」。</div></div><Simulator/></div>}</div>; }
+
 function App(){ const [tab,setTab]=useState('sim');
   return <div>
     <div className="top"><h1>🌱 Pokopia 自動化模擬器</h1>
@@ -835,7 +941,7 @@ function App(){ const [tab,setTab]=useState('sim');
         <div className={'tab '+(tab==='col'?'on':'')} onClick={()=>setTab('col')}>🐾 寶可夢收集</div>
         <div className={'tab '+(tab==='hou'?'on':'')} onClick={()=>setTab('hou')}>🏠 室友</div>
         <div className={'tab '+(tab==='blk'?'on':'')} onClick={()=>setTab('blk')}>📖 方塊對照</div></div></div>
-    {tab==='sim'? <Simulator/> : tab==='exp'? <Experiments/> : tab==='col'? <Collection/> : tab==='hou'? <Houses/> : <BlockTable/>}
+    {tab==='sim'? <SimHome/> : tab==='exp'? <Experiments/> : tab==='col'? <Collection/> : tab==='hou'? <Houses/> : <BlockTable/>}
   </div>;
 }
 ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
