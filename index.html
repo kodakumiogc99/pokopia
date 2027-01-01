@@ -89,6 +89,10 @@
   .big{ font-size:13px; line-height:1.6; } .analysisbox{ background:#0d1a14; border:1px solid #244; border-radius:8px; padding:8px; font-size:13px; white-space:pre-wrap; }
   .colgrid{ padding:12px; display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:start; }
   .wrap>*,.colgrid>*,.exp2>*{ min-width:0; }
+  .hp{ display:grid; gap:2px; max-width:600px; background:#16202f; border:1px solid var(--line); border-radius:10px; padding:6px; }
+  .hp>div{ min-width:0; } .hp .t{ display:flex; align-items:center; justify-content:center; text-align:center; border-radius:3px; font-size:11px; line-height:1.15; font-weight:700; color:#0a0f1a; overflow:hidden; overflow-wrap:anywhere; z-index:1; aspect-ratio:1; }
+  .hp .t.est{ border:2px dashed rgba(10,15,26,.6); border-radius:6px; } .hp .z{ outline:2px solid #ffd27a; outline-offset:1px; border-radius:4px; }
+  .hp .zl{ align-self:end; font-size:11px; line-height:1.2; color:#ffd27a; white-space:nowrap; }
   /* houses */
   .hgrid{ padding:12px; display:grid; grid-template-columns:340px minmax(0,1fr); gap:12px; align-items:start; } .hgrid>*{ min-width:0; }
   .pick{ max-height:230px; overflow:auto; border:1px solid var(--line); border-radius:8px; padding:6px; margin-top:6px; }
@@ -160,7 +164,7 @@ const BLOCKS={
  'G':{official:'迷你水門', alts:['（無替代）'], note:'開關水流的閘門，頂部有把手（英:Mini floodgate）'},
  'M':{official:'⚠ 無確定對應物（遊戲中沒找到「接掉落物的網」）', alts:['圍網 Netting（只能圍，非收集）','靠寶可夢自己撿','寄放箱 Community box（非自動）'], note:'水流收集待實驗 F5 確認，先別當成確定存在'},
  'T':{official:'標記用（非實際方塊）', alts:['放任何醒目方塊當記號'], note:'只是藍圖對位參考'},
- 'H':{official:'棲地 すみか（放掉落素材的寶可夢）', alts:['依該寶可夢需求、用對應素材蓋成牠的理想環境棲地'], note:'寶可夢住這裡，並在周圍掉素材'},
+ 'H':{official:'棲地 すみか（放掉落素材的寶可夢）', alts:['依該寶可夢需求、用對應素材蓋成牠的理想環境棲地'], note:'這裡一格只是位置標記，真正的棲地是一小片：照配方把材料緊鄰放在一起（見 🐾 分頁的藍圖）'},
  'B':{official:'寄放箱 Community box', alts:['任何收納箱'], note:'收集寶可夢把撿到的素材放這；最終集中於此'},
  'U':{official:'放鬆家具（床／椅／墊）', alts:['該寶可夢喜歡的放鬆類家具；床大小要合身'], note:'提升舒適度＝提高產量；放棲地附近'},
  'D':{official:'裝飾／玩具家具', alts:['該寶可夢喜歡的裝飾或玩具'], note:'補足舒適度升級用'},
@@ -489,6 +493,23 @@ function Simulator(){
 }
 
 /* ===== 參數實驗分頁 ===== */
+const HP_COL={花:'#f29ac0',草:'#7cc24e',黃:'#e3cf5a',粉:'#f0a6b8',苔:'#5f9e6e',泥:'#a98a62'};
+const HP_KIND={hab:['#d99a66','棲地材料'],box:['#c79a5a','寄放箱／設施'],r:['#e08aa6','放鬆家具'],d:['#6ad0c0','裝飾'],t:['#9db4ff','玩具']};
+/* 棲地照配方數量畫；虛線＝佔格未知，先留 2×2 */
+function HabitatPlan({plan}){ const at=(x,y,w,h)=>({gridColumn:`${x+1} / span ${w}`,gridRow:`${y+1} / span ${h}`});
+  const kinds=[...new Set(plan.items.filter(i=>i.g===''&&i.k!=='hab').map(i=>i.k))];
+  const ground=[...new Map(plan.items.filter(i=>i.g).map(i=>[i.g,i.n])).entries()];
+  const dot=(c,t)=><span key={t} style={{display:'inline-flex',alignItems:'center',gap:5}}><i style={{width:14,height:14,borderRadius:3,background:c}}></i>{t}</span>;
+  return <div><div className="hp" style={{gridTemplateColumns:`repeat(${plan.w},minmax(0,1fr))`,gridTemplateRows:`repeat(${plan.h},auto)`}}>
+      {Array.from({length:plan.h},(_,y)=><div key={'s'+y} style={{...at(plan.w-1,y,1,1),aspectRatio:'1'}}></div>)}
+      {plan.zones.map((z,i)=><div key={'z'+i} className="z" style={at(z.x,z.y,z.w,z.h)}></div>)}
+      {plan.zones.map((z,i)=><div key={'l'+i} className="zl" style={at(z.x,z.y-1,4,1)}><b>{z.n}</b><br/>{z.role}</div>)}
+      {plan.items.map((t,i)=><div key={i} className={'t '+(t.known?'':'est')} title={t.n} style={{...at(t.x,t.y,t.s,t.s),background:t.g?HP_COL[t.g]:HP_KIND[t.k][0]}}>{t.g||t.n}</div>)}
+    </div>
+    <div className="muted" style={{display:'flex',flexWrap:'wrap',gap:'4px 12px',marginTop:8}}>{ground.map(([g,n])=>dot(HP_COL[g],g+'＝'+n+'（1 格）'))}{kinds.map(k=>dot(...HP_KIND[k]))}</div>
+    <div className="big" style={{marginTop:6}}><b>材料</b>：{plan.mats.map(m=>m.n+'×'+m.c).join('、')}</div>
+    <div className="hint">黃框＝一個棲地，框內的東西要緊鄰放在一起。虛線＝實際佔幾格沒有資料，先留 2×2。棲地之間的距離也是我估的，不是遊戲規定。</div></div>;
+}
 function ExpBlueprint({grid}){ const [v,setV]=useState('top');
   return <div>
     <div className="layerbtns">
@@ -518,7 +539,7 @@ function ExpCard({e,onChanged}){
         <div className="sect"><h4>錄影 / 回饋重點</h4><div className="big muted">{e.record}{e.depends?`　(先做 ${e.depends})`:''}</div></div>
       </div>
       <div>
-        <div className="sect"><h4>設計圖藍圖（分層俯瞰＋座標）</h4>{e.grid? <ExpBlueprint grid={e.grid}/> : <div className="muted">（此實驗不需特定建築；照步驟操作即可）</div>}</div>
+        <div className="sect"><h4>設計圖藍圖（分層俯瞰＋座標）</h4>{e.plan? <HabitatPlan plan={e.plan}/> : e.grid? <ExpBlueprint grid={e.grid}/> : <div className="muted">（此實驗不需特定建築；照步驟操作即可）</div>}</div>
         {!window.__STATIC_MODE && <div className="sect"><h4>📹 上傳錄影</h4>
           <input type="file" ref={fileRef} accept="video/*,image/*"/>
           <button className="small ghost" style={{marginTop:6}} onClick={upload}>上傳</button><span className="muted" style={{marginLeft:8}}>{saving}</span>
@@ -597,7 +618,7 @@ function Collection(){
       <ol style={{fontSize:13,lineHeight:1.7,margin:'2px 0',paddingLeft:20}}>{d.strategy.map((s,i)=><li key={i}>{s.replace(/^[①-⑳]\s*/,'')}</li>)}</ol>
     </div>
     <div className="card" style={{gridColumn:'1 / -1'}}>
-      <h2>🧱 收集藍圖（各素材分開，第一版）</h2>
+      <h2>🧱 收集藍圖（棲地照實際格數重畫）</h2>
       {d.collector && <div className="big" style={{marginBottom:8}}>🤝 {d.collector.how}<span className="muted">　{d.collector.note}　（{d.collector.range_unknown}）</span></div>}
       <div className="explist">
         {(d.blueprints||[]).map(b=><div key={b.id} className="expcard">
@@ -605,13 +626,13 @@ function Collection(){
             <b style={{fontSize:14}}>{b.mat}</b></div>
           <div className="exp2">
             <div>
-              <div className="sect"><h4>🏠 棲地配方（怎麼蓋）</h4><div className="big" style={{color:'#bfe08a'}}>{b.env}</div></div>
+              <div className="sect"><h4>🏠 棲地配方（怎麼蓋）</h4>{b.recipes.map(x=><div key={x} className="big" style={{color:'#bfe08a'}}>{x}</div>)}<div className="muted">理想環境：{b.envs}</div></div>
               <div className="sect"><h4>掉落／來源寶可夢</h4><div className="big">{b.droppers}</div></div>
-              <div className="sect"><h4>收集／加工</h4><div className="big">{b.worker}　·　{b.box}</div></div>
-              <div className="sect"><h4>家具</h4><div className="big">{b.furniture}</div></div>
+              <div className="sect"><h4>收集／加工</h4><div className="big">{b.worker}</div></div>
+              <div className="sect"><h4>牠們喜歡的家具（放鬆、裝飾、玩具各一）</h4><div className="big">{b.furniture}</div></div>
               <div className="sect"><h4>說明</h4><div className="big muted">{b.notes}</div></div>
             </div>
-            <div><div className="sect"><h4>分層俯瞰重建圖（點分層只看該層）</h4><LayeredView grid={b.grid}/></div></div>
+            <div><div className="sect"><h4>俯瞰配置圖</h4><HabitatPlan plan={b.plan}/></div></div>
           </div>
         </div>)}
       </div>
