@@ -284,7 +284,20 @@ function Scene({cells,overlays,mode,brush,onPaint,readOnly,viewH=520}){
 }
 
 /* ===== 俯瞰分層圖 ===== */
-function cellLabel(ch){ if(ch==='.') return ''; if('12345'.includes(ch)) return ch; return ch; }
+const CELL_GLYPH={'#':'塊','W':'牆','F':'田','~':'水','S':'源','R':'岩','K':'灑','N':'感','G':'閘','M':'網','T':'記','H':'棲','B':'箱','U':'床','D':'飾','C':'寶'};
+function cellLabel(ch){ if(ch==='.') return ''; if('12345'.includes(ch)) return ch; return CELL_GLYPH[ch]||ch; }
+function TileLegend({cells}){
+  const used=useMemo(()=>{ const s=new Set(); for(const row of cells) for(const ch of row){ if(ch!=='.'&&ch!==' '&&TILE[ch]) s.add(ch); } return [...s]; },[cells]);
+  if(!used.length) return null;
+  return <div style={{display:'flex',flexWrap:'wrap',gap:'6px 12px',margin:'6px 0 8px'}}>
+    {used.map(ch=><span key={ch} style={{display:'inline-flex',alignItems:'center',gap:5,fontSize:12,color:'var(--muted)'}}>
+      <i style={{display:'inline-flex',alignItems:'center',justifyContent:'center',width:20,height:20,borderRadius:4,
+        background:(ch==='.'?'#243247':TILE[ch].c[0]),
+        color:(ch==='~'||ch==='S'||ch==='#'||ch==='W'||ch==='N')?'#eaf2ff':'#0a0f1a',
+        fontStyle:'normal',fontWeight:700,fontSize:12}}>{cellLabel(ch)||ch}</i>
+      {TILE[ch].name}</span>)}
+  </div>;
+}
 function TopDown({cells, layerTiles}){
   const rows=cells.length, cols=cells[0].length;
   const head=[<div key="corner" className="tdc axis"></div>];
@@ -324,6 +337,7 @@ function LayeredView({grid}){
       {present.map(L=><span key={L.key} className={'lbtn '+(sel===L.key?'on':'')} onClick={()=>setSel(L.key)}>
         {L.name} ({countTiles(cells,L.tiles).tot})</span>)}
     </div>
+    <TileLegend cells={cells}/>
     {layer && <div>
       <div className="big" style={{margin:'2px 0 6px'}}>🔧 {layer.desc}　<span className="muted">尺寸 {rows}列×{cols}行</span></div>
       <div className="matlist">{Object.keys(cnt.m).map(ch=>
